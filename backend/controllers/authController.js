@@ -1,5 +1,7 @@
 const User = require('../models/User');
+const SFaceProfile = require('../models/SFaceProfile');
 const nodemailer = require('nodemailer');
+const { issueToken } = require('../middleware/auth');
 const { activeFilter, deletedFilter, buildSoftDeletePayload, restorePayload } = require('../utils/softDelete');
 
 const normalizeRole = (role) => {
@@ -110,6 +112,7 @@ const loginUser = async (req, res) => {
 
     res.status(200).json({
       message: 'Đăng nhập thành công!',
+      accessToken: issueToken(user),
       user: {
         id: user._id,
         name: user.name,
@@ -125,7 +128,15 @@ const loginUser = async (req, res) => {
 
 const getAllUsers = async (req, res) => {
   try {
-    const users = await User.find(activeFilter).select('-password').sort({ createdAt: -1 });
+    const users = await User.find(activeFilter).select('-password -resetPasswordToken -resetPasswordExpires').sort({ createdAt: -1 }).lean();
+    if (req.user.role === 'admin') {
+      const studentIds = users.filter(user => user.role === 'student').map(user => user._id);
+      const profiles = await SFaceProfile.find({ _id: { $in: studentIds } }).select('_id').lean();
+      const enrolledIds = new Set(profiles.map(profile => String(profile._id)));
+      for (const user of users) {
+        if (user.role === 'student') user.faceEnrolled = enrolledIds.has(String(user._id));
+      }
+    }
     res.status(200).json(users);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -135,7 +146,7 @@ const getAllUsers = async (req, res) => {
 const getDeletedUsers = async (req, res) => {
   try {
     const users = await User.find(deletedFilter)
-      .select('-password')
+      .select('-password -resetPasswordToken -resetPasswordExpires')
       .populate('deletedBy', 'name username email')
       .sort({ deletedAt: -1, updatedAt: -1 });
     res.status(200).json(users);
@@ -239,12 +250,17 @@ const resetPassword = async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
 
+    if (typeof email !== 'string' || typeof otp !== 'string' || !/^\d{6}$/.test(otp)
+        || typeof newPassword !== 'string' || newPassword.length < 6) {
+      return res.status(400).json({ message: 'Email, OTP 6 chữ số và mật khẩu mới ít nhất 6 ký tự là bắt buộc.' });
+    }
+
     const user = await User.findOne({
       email,
       resetPasswordToken: otp,
       resetPasswordExpires: { $gt: Date.now() },
       ...activeFilter,
-    });
+    }).select('+resetPasswordToken +resetPasswordExpires');
 
     if (!user) return res.status(400).json({ message: 'Mã OTP không hợp lệ hoặc đã hết hạn!' });
 

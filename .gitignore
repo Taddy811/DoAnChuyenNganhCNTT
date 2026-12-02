@@ -5,3 +5,12 @@ dist/
 build/
 .DS_Store
 backend/uploads/
+backend/.cache/geonames/
+backend/.venv/
+backend/vision/models/
+backend/vision/.python/
+backend/vision/.uv-cache/
+backend/vision/__pycache__/
+
+# Local browser regression screenshots
+artifacts/responsive/

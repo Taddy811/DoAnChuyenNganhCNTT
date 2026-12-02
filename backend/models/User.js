@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema(
     username: { type: String },
     email: { type: String, required: true, unique: true },
     phone: { type: String },
+    avatarUrl: { type: String, select: false },
     major: { type: String },
     password: { type: String, required: true },
     role: { type: String, enum: ['student', 'instructor', 'admin'], default: 'student' },
@@ -13,8 +14,8 @@ const userSchema = new mongoose.Schema(
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-    resetPasswordToken: { type: String },
-    resetPasswordExpires: { type: Date },
+    resetPasswordToken: { type: String, select: false },
+    resetPasswordExpires: { type: Date, select: false },
   },
   { timestamps: true }
 );

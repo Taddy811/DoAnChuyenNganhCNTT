@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
 
@@ -28,17 +28,29 @@ const applyTheme = (theme: Theme) => {
   });
 };
 
-export default function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
+function subscribeTheme(notify: () => void) {
+  const sync = () => {
+    applyTheme(getInitialTheme());
+    notify();
+  };
+  window.addEventListener("lms:theme-change", sync);
+  window.addEventListener("storage", sync);
+  return () => {
+    window.removeEventListener("lms:theme-change", sync);
+    window.removeEventListener("storage", sync);
+  };
+}
 
+export default function ThemeToggle({ className }: { className?: string }) {
+  const theme = useSyncExternalStore(subscribeTheme, getInitialTheme, () => "light" as Theme);
   useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+    applyTheme(getInitialTheme());
+  }, []);
 
   const toggleTheme = () => {
     const nextTheme = theme === "dark" ? "light" : "dark";
-    setTheme(nextTheme);
     window.localStorage.setItem("theme", nextTheme);
+    window.dispatchEvent(new Event("lms:theme-change"));
   };
 
   return (
@@ -47,7 +59,7 @@ export default function ThemeToggle() {
       onClick={toggleTheme}
       title={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
       aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
-      className="theme-toggle inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-600 focus:outline-none focus:ring-4 focus:ring-violet-100"
+      className={className ?? "theme-toggle inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 hover:text-violet-600 focus:outline-none focus:ring-4 focus:ring-violet-100"}
     >
       <span className="text-base leading-none">{theme === "dark" ? "☀" : "☾"}</span>
     </button>

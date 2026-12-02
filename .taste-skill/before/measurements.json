@@ -1,0 +1,66 @@
+[
+  {
+    "width": 1440,
+    "font": "60px",
+    "fontFamily": "Inter, \"Inter Fallback\"",
+    "padding": "80px",
+    "gap": "56px",
+    "titleGap": "24px",
+    "action": [
+      136,
+      48
+    ],
+    "bg": "oklch(0.457 0.24 277.023)",
+    "scroll": 1440,
+    "links": [
+      "#home-content",
+      "/",
+      "#desktop-features",
+      "/register",
+      "/login"
+    ]
+  },
+  {
+    "width": 768,
+    "font": "53.76px",
+    "fontFamily": "Inter, \"Inter Fallback\"",
+    "padding": "134.4px",
+    "gap": "48px",
+    "titleGap": "0px",
+    "action": [
+      132,
+      49
+    ],
+    "bg": "rgba(0, 0, 0, 0)",
+    "scroll": 768,
+    "links": [
+      "/",
+      "#modules",
+      "#workflow",
+      "#dashboard",
+      "/login",
+      "/login",
+      "#modules"
+    ]
+  },
+  {
+    "width": 390,
+    "font": "48px",
+    "fontFamily": "Inter, \"Inter Fallback\"",
+    "padding": "112px",
+    "gap": "48px",
+    "titleGap": "0px",
+    "action": [
+      342,
+      49
+    ],
+    "bg": "rgba(0, 0, 0, 0)",
+    "scroll": 390,
+    "links": [
+      "/",
+      "/login",
+      "/login",
+      "#modules"
+    ]
+  }
+]

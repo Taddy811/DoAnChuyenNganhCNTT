@@ -3,14 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "test:qr:gps": "node --test tests/qr-gps.test.cjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:responsive": "node tests/responsive-ui.cjs"
   },
   "dependencies": {
     "@yudiel/react-qr-scanner": "^2.5.1",
-    "next": "16.1.7",
+    "next": "16.4.6",
     "qrcode.react": "^4.2.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
@@ -22,10 +24,14 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.1.7",
+    "eslint-config-next": "^16.4.3",
     "hermes-estree": "^0.36.1",
     "hermes-parser": "^0.36.1",
+    "playwright": "^1.64.1",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "node-fetch": "2.7.0"
   }
 }

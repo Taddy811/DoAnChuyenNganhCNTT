@@ -1,0 +1,109 @@
+.banner { min-height: 112px; padding: 20px 24px; }
+.banner h2 { font-size: clamp(24px, 3vw, 32px); }
+.scheduleGrid, .attendanceGrid, .profileLayout { display: grid; align-items: start; gap: var(--gap); }
+.scheduleGrid { grid-template-columns: minmax(0, 1fr); }
+.attendanceGrid { grid-template-columns: minmax(230px, .38fr) minmax(0, 1fr); }
+.profileLayout { max-width: 1000px; }
+.body { padding: 16px var(--pad); }
+.body :where(h3) { font-weight: 680; }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr));
+  gap: 12px 16px;
+  padding: 16px var(--pad);
+}
+.facts dt { color: var(--muted); font-size: 12px; }
+.facts dd { margin-top: 3px; font-weight: 650; overflow-wrap: anywhere; }
+.dataTable :is(td, th) { overflow-wrap: anywhere; }
+.dataTable td:first-child { font-variant-numeric: tabular-nums; }
+.dataTable .field { display: block; }
+.dataTable td button { white-space: normal; }
+.qrPanel { display: grid; justify-items: center; gap: 12px; padding: 16px var(--pad); text-align: center; }
+.qrCode { display: block; width: fit-content; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: white; padding: 8px; }
+.qrPanel progress { max-width: 220px; }
+.agenda { max-height: 280px; overflow-y: auto; }
+.agenda li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 12px var(--pad); }
+.agenda li + li { border-top: 1px solid var(--line); }
+.agenda p { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.todayAgenda { max-height: 320px; }
+.todayAgenda li { grid-template-columns: minmax(0, 1fr); }
+.todayAgenda li > div:last-child { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.event { width: 100%; white-space: normal; text-align: left; }
+.calendarKey { padding: 8px var(--pad); }
+.event :where(strong, span) { overflow-wrap: anywhere; }
+.mutedLink { color: var(--brand-ink); font-weight: 640; text-decoration: underline; text-underline-offset: 3px; }
+.distribution { display: grid; gap: 12px; padding: 16px var(--pad); }
+.distributionBar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--subtle); }
+.distributionBar span { background: var(--muted); }
+.distributionBar span[data-kind="present"] { background: var(--success); }
+.distributionBar span[data-kind="late"] { background: var(--warning); }
+.distributionBar span[data-kind="absent"] { background: var(--error); }
+.modalHead { border-bottom: 1px solid var(--line); padding: 18px var(--pad); }
+.modalHead h2 { font-size: 20px; font-weight: 700; letter-spacing: -.024em; }
+.form { display: grid; gap: 14px; padding: 18px var(--pad); }
+.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.formActions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fileZone { display: grid; gap: 7px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; background: var(--subtle); }
+.fileZone input::file-selector-button { margin-right: 8px; }
+.classRoster { max-height: 245px; overflow: auto; }
+.classRoster li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.detailHeader { display: flex; align-items: start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.detailHeader h2 { font-weight: 700; font-size: 22px; letter-spacing: -.03em; }
+.detailHeader p { color: var(--muted); margin-top: 4px; }
+.assignmentOverview { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; gap: var(--gap); }
+.classGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 14px; padding: 16px var(--pad); }
+.classTile { display: grid; align-content: start; gap: 8px; padding: 16px; }
+.classTile h3 { font-size: 17px; font-weight: 690; }
+.classTile button { margin-top: 4px; }
+.timeline { display: grid; gap: 0; padding: 12px var(--pad); }
+.timeline li { position: relative; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 12px 14px 19px; border-left: 2px solid var(--line); }
+.timeline li::before { content: ""; position: absolute; top: 19px; left: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.timeline p { color: var(--muted); margin: 4px 0; }
+.donut { width: 130px; flex: none; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; }
+.donut strong { display: grid; place-items: center; width: 74%; aspect-ratio: 1; border-radius: 50%; background: var(--panel); font-size: 22px; }
+.analyticsGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--gap); }
+.chartRows { display: grid; gap: 12px; padding: 16px var(--pad); max-height: 350px; overflow: auto; }
+.chartRows li { display: grid; gap: 5px; }
+.chartRows span { color: var(--muted); }
+.workspace :global(.lms-modal[data-variant="drawer"]) { justify-content: flex-end; padding: 0; }
+.workspace :global(.lms-modal[data-variant="drawer"] .lms-modal-panel) {
+  width: min(100%, 560px); height: 100dvh; max-height: 100dvh; border-radius: 0; overflow-y: auto; animation: drawerIn 180ms ease-out;
+}
+.workspace :global(.lms-modal[data-variant="drawer"] .lms-modal-panel) > :last-child { max-height: none; }
+.workspace :global(.instructor-account-menu) { position: relative; }
+.workspace :global(.instructor-account-menu) summary { list-style: none; cursor: pointer; min-height: 44px; }
+.workspace :global(.instructor-account-menu) summary::-webkit-details-marker { display: none; }
+.workspace :global(.instructor-account-menu) > div {
+  position: absolute; inset: calc(100% + 8px) 0 auto auto; z-index: 3; min-width: 175px;
+  padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow);
+}
+.workspace :global(.instructor-account-menu) > div button { width: 100%; padding: 0 10px; text-align: left; border-radius: 6px; }
+.workspace :global(.instructor-account-menu) > div button:hover { background: var(--primary-soft); color: var(--brand-ink); }
+@keyframes drawerIn { from { transform: translateX(24px); opacity: .75; } to { transform: translateX(0); opacity: 1; } }
+.presentation {
+  position: fixed; inset: 0; z-index: 120; overflow: auto;
+  display: grid; grid-template-rows: auto 1fr; background: #eef8f2; color: #10231d;
+}
+.presentation > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px clamp(14px, 4vw, 44px); border-bottom: 1px solid #dce5e1; background: white; }
+.presentation > header :is(strong, div) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.presentation > header button { padding: 7px 12px; border: 1px solid #dce5e1; border-radius: 8px; font-weight: 650; background: white; }
+.presentation > header button:hover { background: #d1fae5; }
+.presentation > section { display: grid; align-content: center; justify-items: center; gap: 6px; padding: 16px; text-align: center; }
+.presentation h2 { font-size: clamp(23px, 4vw, 44px); font-weight: 730; }
+.presentation p { font-size: clamp(14px, 2vw, 24px); font-weight: 610; }
+.presentation > section > svg { width: min(480px, 82vw, 59dvh); height: auto; background: white; margin: 6px 0; border: 1px solid #dce5e1; border-radius: 8px; }
+.expired { width: min(360px, 82vw); min-height: 150px; display: grid; justify-items: center; align-content: center; gap: 8px; background: white; border-radius: 8px; }
+.renewQr { padding: 8px 14px; border-radius: 8px; background: var(--primary); color: white; font-weight: 650; }
+@media (prefers-reduced-motion: reduce) {
+  .workspace :global(.lms-modal[data-variant="drawer"] .lms-modal-panel) { animation: none; }
+}
+
+@media (min-width: 1360px) {
+  .scheduleGrid { grid-template-columns: minmax(0, 1fr) minmax(230px, .31fr); }
+}
+@media (max-width: 1220px) {
+  .attendanceGrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .formGrid, .assignmentOverview { grid-template-columns: minmax(0, 1fr); }
+}

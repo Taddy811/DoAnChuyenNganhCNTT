@@ -1,0 +1,11 @@
+file:///C:/DoAnChuyenNganh/DoAnChuyenNganhCNTT/.agents/skills/design-taste-frontend/scripts/consistency.mjs:4656
+    proc.once('exit', (c) => { clearTimeout(t); rej(new Error('Chrome exited early (' + c + ')')); });
+                                                    ^
+
+Error: Chrome exited early (4294930433)
+    at ChildProcess.<anonymous> (file:///C:/DoAnChuyenNganh/DoAnChuyenNganhCNTT/.agents/skills/design-taste-frontend/scripts/consistency.mjs:4656:53)
+    at Object.onceWrapper (node:events:631:26)
+    at ChildProcess.emit (node:events:509:28)
+    at ChildProcess._handle.onexit (node:internal/child_process:295:12)
+
+Node.js v24.15.0

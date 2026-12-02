@@ -1,7 +1,5 @@
 const mongoose = require('mongoose');
 const User = require('../models/User');
-const SalaryHistory = require('../models/SalaryHistory');
-const Attendance = require('../models/Attendance');
 const { activeFilter } = require('../utils/softDelete');
 
 const normalizeRole = (role) => {
@@ -88,7 +86,10 @@ exports.updateProfile = async (req, res) => {
     const user = await User.findOne({ _id: userId, ...activeFilter });
     if (!user) return res.status(404).json({ message: 'Không tìm thấy tài khoản!' });
 
-    if (name) user.name = name;
+    if (name) {
+      if (await User.exists({ _id: { $ne: user._id }, name })) return res.status(409).json({ message: 'Tên hiển thị đã được tài khoản khác sử dụng. Vui lòng liên hệ quản trị viên.' });
+      user.name = name;
+    }
 
     if (newPassword) {
       if (!oldPassword) {
@@ -118,72 +119,6 @@ exports.updateProfile = async (req, res) => {
     });
   } catch (error) {
     console.error('Lỗi Backend:', error);
-    res.status(500).json({ message: `Lỗi Backend: ${error.message}` });
-  }
-};
-
-exports.getInstructorSalaryHistory = async (req, res) => {
-  try {
-    const { instructorId } = req.params;
-
-    if (!instructorId || instructorId === 'undefined' || !mongoose.Types.ObjectId.isValid(instructorId)) {
-      return res.status(200).json([]);
-    }
-
-    const UserModel = mongoose.models.User || mongoose.models.user || require('../models/User');
-    const instructorUser = await UserModel.findById(instructorId);
-
-    if (instructorUser) {
-      const cleanName = instructorUser.name.replace(/(ThS\.|TS\.|Thạc sĩ|Tiến sĩ)\s*/i, '').trim();
-
-      const allAttendances = await Attendance.find({
-        instructor: { $regex: new RegExp(cleanName, 'i') },
-      });
-
-      const uniqueSessions = {};
-      allAttendances.forEach((att) => {
-        const key = `${att.classId}_${att.date}`;
-        if (!uniqueSessions[key]) {
-          uniqueSessions[key] = { classId: att.classId, date: att.date };
-        }
-      });
-
-      const sessionList = Object.values(uniqueSessions);
-
-      for (const session of sessionList) {
-        if (session.classId && mongoose.Types.ObjectId.isValid(session.classId)) {
-          const isSalaryExist = await SalaryHistory.findOne({
-            instructorId,
-            classId: session.classId,
-            date: session.date,
-          });
-
-          if (!isSalaryExist) {
-            const standardDuration = 120;
-            const standardSalary = 400000;
-            const mockTime = new Date();
-
-            await SalaryHistory.create({
-              instructorId,
-              classId: session.classId,
-              date: session.date,
-              startTime: mockTime,
-              endTime: new Date(mockTime.getTime() + standardDuration * 60000),
-              duration: standardDuration,
-              salaryEarned: standardSalary,
-            });
-          }
-        }
-      }
-    }
-
-    const history = await SalaryHistory.find({ instructorId })
-      .populate('classId')
-      .sort({ createdAt: -1 });
-
-    res.status(200).json(history);
-  } catch (error) {
-    console.error('Lỗi lấy lịch sử lương:', error);
     res.status(500).json({ message: `Lỗi Backend: ${error.message}` });
   }
 };

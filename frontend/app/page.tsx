@@ -1,146 +1,208 @@
-"use client";
-
+import type { Metadata } from "next";
+import type { CSSProperties } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import styles from "./home.module.css";
 
-const stats = [
-  { value: "03", label: "vai trò", detail: "Admin, giảng viên, sinh viên" },
-  { value: "24/7", label: "truy cập", detail: "Học và quản lý mọi lúc" },
-  { value: "1", label: "hệ thống", detail: "Lớp học, điểm danh, bài tập" },
-  { value: "0", label: "rối rắm", detail: "Giao diện gọn và dễ quét" },
-];
+export const metadata: Metadata = {
+  description: "Cổng học tập và điểm danh dành cho sinh viên, giảng viên và quản trị viên.",
+  other: { "page-type": "software", "site-kind": "software" },
+};
 
-const modules = [
-  {
-    title: "Quản lý lớp học",
-    description: "Theo dõi lớp, môn học, giảng viên, lịch học và danh sách sinh viên trong một nơi.",
-  },
-  {
-    title: "Điểm danh QR",
-    description: "Giảng viên tạo mã QR, sinh viên quét và hệ thống ghi nhận lịch sử điểm danh.",
-  },
-  {
-    title: "Bài tập online",
-    description: "Giao bài, nộp file, hủy nộp, chấm điểm và phản hồi giống luồng Google Classroom.",
-  },
-];
+const icons = {
+  book: "M12 6.5C9 4.5 5.5 4.5 3 5.5v13c2.5-1 6-1 9 1 3-2 6.5-2 9-1v-13c-2.5-1-6-1-9 1Zm0 0v13",
+  arrow: "M4 12h15m-6-6 6 6-6 6",
+  down: "M12 4v15m-6-6 6 6 6-6",
+  calendar: "M8 3v4m8-4v4M3 10h18M6 5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Zm2 10h2m4 0h2",
+  qr: "M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm12 0h3v3h3m-6 3h6m-9-9h1",
+  file: "M6 3h8l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v5h5m-10 5h6m-6 4h6",
+  users: "M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m17 0v-2a4 4 0 0 0-3-4m-3-11a4 4 0 0 1 0 8M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  history: "M3 12a9 9 0 1 1 2.6 6.4M3 5v7h7m2-5v5l3 2",
+  chat: "M20 11a7 7 0 0 1-7 7H8l-4 3v-5a7 7 0 0 1-1-4v-1a7 7 0 0 1 7-7h3a7 7 0 0 1 7 7Zm-12 0h7",
+  check: "m5 12 4 4L19 6",
+  login: "M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M3 12h12m-5-5 5 5-5 5",
+} as const;
+
+type IconName = keyof typeof icons;
+
+function Icon({ name }: { name: IconName }) {
+  return (
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+const features = [
+  { icon: "calendar", title: "Lịch học", description: "Xem các buổi học sắp tới theo môn, kiểm tra giờ và phòng học trước khi đến lớp." },
+  { icon: "qr", title: "Điểm danh QR", description: "Giảng viên mở phiên điểm danh. Sinh viên quét mã QR của buổi học ngay trên tài khoản của mình." },
+  { icon: "file", title: "Bài tập trực tuyến", description: "Theo dõi thời hạn, nộp tệp bài làm và kiểm tra trạng thái nộp của từng bài." },
+  { icon: "users", title: "Quản lý lớp học", description: "Giảng viên xem thông tin lớp phụ trách, danh sách sinh viên và lịch của từng lớp." },
+  { icon: "history", title: "Lịch sử điểm danh", description: "Tra cứu kết quả theo từng buổi và mở chi tiết để xem thời gian, vị trí đã được ghi nhận." },
+  { icon: "chat", title: "Điểm và phản hồi", description: "Xem điểm và nhận xét của giảng viên ngay trên bài nộp để biết phần nào cần cải thiện." },
+] satisfies { icon: IconName; title: string; description: string }[];
+
+const steps = [
+  { icon: "login", title: "Đăng nhập", description: "Mở không gian học tập bằng tài khoản sinh viên của bạn." },
+  { icon: "calendar", title: "Xem lịch học", description: "Kiểm tra môn học, thời gian và phòng của buổi học sắp tới." },
+  { icon: "qr", title: "Điểm danh tại lớp", description: "Quét mã QR khi giảng viên mở phiên và xem lại kết quả trong lịch sử." },
+] satisfies { icon: IconName; title: string; description: string }[];
+
+function Brand() {
+  return (
+    <Link href="/" className={styles.brand}>
+      <span className={styles.brandMark}><Icon name="book" /></span>
+      <span>E-LEARNING <span className={styles.brandSuffix}>LMS</span></span>
+    </Link>
+  );
+}
+
+function LoginLink() {
+  return (
+    <Link href="/login" className={styles.primary}>
+      Đăng nhập <Icon name="arrow" />
+    </Link>
+  );
+}
+
+function DashboardPreview() {
+  return (
+    <figure className={styles.preview} data-enter-media>
+      <div className={styles.previewGlow} aria-hidden="true" />
+      <div className={styles.window}>
+        <div className={styles.windowBar} aria-hidden="true">
+          <span className={styles.windowDots}><i /><i /><i /></span>
+          <span>Không gian sinh viên</span>
+        </div>
+        <Image
+          src="/lms-student-preview.png"
+          width={1440}
+          height={850}
+          unoptimized
+          fetchPriority="high"
+          loading="eager"
+          alt="Bảng tổng quan sinh viên với lịch học sắp tới và nút Điểm danh"
+        />
+      </div>
+      <div className={styles.previewTag} aria-hidden="true">
+        <span className={styles.previewIcon}><Icon name="qr" /></span>
+        <span><strong>Điểm danh QR</strong><small>Tra cứu theo từng buổi học</small></span>
+      </div>
+    </figure>
+  );
+}
+
+const workflowTitle = "Quy trình điểm danh";
 
 export default function LandingPage() {
   return (
-    <main className="lms-landing">
-      <nav className="lms-nav">
-        <Link href="/" className="lms-logo" aria-label="E-LEARNING LMS">
-          <span className="lms-logo-mark">E</span>
-          <span>E-LEARNING LMS</span>
-        </Link>
-
-        <div className="lms-nav-links" aria-label="Điều hướng chính">
-          <a href="#modules">Tính năng</a>
-          <a href="#workflow">Quy trình</a>
-          <a href="#dashboard">Dashboard</a>
-        </div>
-
-        <Link href="/login" className="lms-btn lms-btn-primary">
-          Đăng nhập
-        </Link>
-      </nav>
-
-      <section className="lms-hero" id="dashboard">
-        <div className="lms-hero-copy">
-          <p className="lms-kicker">Learning management system</p>
-          <h1>E LEARNING LMS</h1>
-          <p>
-            Nền tảng quản lý học tập trực tuyến cho lớp học, điểm danh QR và bài tập online.
-            Giao diện mới tập trung vào thao tác nhanh, dữ liệu rõ ràng và trải nghiệm đồng bộ
-            cho admin, giảng viên, sinh viên.
-          </p>
-
-          <div className="lms-hero-actions">
-            <Link href="/login" className="lms-btn lms-btn-primary">
-              Vào hệ thống
-            </Link>
-            <a href="#modules" className="lms-btn lms-btn-secondary">
-              Xem chức năng
-            </a>
-          </div>
-        </div>
-
-        <div className="lms-product-shot" aria-label="Minh họa dashboard LMS">
-          <div className="lms-shot-sidebar">
-            <span />
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="lms-shot-main">
-            <div className="lms-shot-top">
-              <div>
-                <small>Dashboard</small>
-                <strong>Bài tập online</strong>
-              </div>
-              <span>Đang mở</span>
+    <div className={styles.home}>
+      <a href="#home-content" className={styles.skipLink}>Đến nội dung chính</a>
+      <div className={styles.masthead} id="dashboard">
+        <header className={styles.header}>
+          <nav className={`${styles.wrap} ${styles.nav}`} aria-label="Điều hướng chính">
+            <Brand />
+            <div className={styles.navLinks}>
+              <Link href="/" aria-current="page">Trang chủ</Link>
+              <a href="#modules">Tính năng</a>
+              <a href="#workflow">Quy trình</a>
+              <Link href="/register">Đăng ký quản trị</Link>
             </div>
-            <div className="lms-shot-grid">
-              <div className="lms-shot-card is-large">
-                <small>Nộp bài tập Lab01</small>
-                <strong>7 điểm</strong>
-                <div className="lms-shot-progress"><span style={{ width: "68%" }} /></div>
+            <LoginLink />
+          </nav>
+        </header>
+
+        <main id="home-content" tabIndex={-1}>
+          <section className={`${styles.wrap} ${styles.hero}`} aria-labelledby="home-title" data-enter>
+            <div className={styles.heroCopy}>
+              <p className={styles.badge}>Hệ thống quản lý học tập</p>
+              <h1 id="home-title">Cổng học tập<br />và <em>điểm danh</em></h1>
+              <p className={styles.heroIntro}>
+                Xem lịch học, quét mã QR tại lớp và nộp bài trong cùng một hệ thống. Giảng viên có thể quản lý lớp và gửi phản hồi ngay trên bài nộp.
+              </p>
+              <div className={styles.heroActions}>
+                <LoginLink />
+                <a href="#modules" className={styles.secondary}>Xem tính năng <Icon name="down" /></a>
               </div>
-              <div className="lms-shot-card">
-                <small>Đã nộp</small>
-                <strong>18/24</strong>
-              </div>
-              <div className="lms-shot-card">
-                <small>Điểm danh</small>
-                <strong>92%</strong>
+              <div className={styles.roles}>
+                <span className={styles.roleIcon}><Icon name="users" /></span>
+                <div><strong>3 vai trò trong hệ thống</strong><p>Sinh viên · Giảng viên · Quản trị viên</p></div>
               </div>
             </div>
-            <div className="lms-shot-table">
-              <span />
-              <span />
-              <span />
+            <DashboardPreview />
+          </section>
+
+          <section id="desktop-features" className={styles.features} aria-labelledby="features-title">
+            <div className={styles.wrap} id="modules">
+              <div className={styles.sectionHeading}>
+                <h2 id="features-title">Tính năng học tập</h2>
+                <p>Từ lịch học trên lớp đến bài nộp và kết quả điểm danh, mỗi việc đều có mục riêng để bạn tìm lại khi cần.</p>
+              </div>
+              <div className={styles.featureGrid}>
+                {features.map(({ icon, title, description }) => (
+                  <article key={title} className={styles.feature}>
+                    <span className={styles.featureIcon}><Icon name={icon} /></span>
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                  </article>
+                ))}
+              </div>
             </div>
+          </section>
+
+          <section id="workflow" className={styles.workflow} aria-labelledby="workflow-title" data-moment="letters-assemble">
+            <div className={`${styles.wrap} ${styles.workflowGrid}`}>
+              <div className={styles.workflowIntro}>
+                <h2 id="workflow-title" aria-label={workflowTitle}>
+                  {workflowTitle.split(" ").map((word, wordIndex, words) => (
+                    <span className={styles.word} key={word} aria-hidden="true">
+                      {Array.from(word, (letter, index) => (
+                        <span className={styles.letter} key={index} style={{ "--letter-index": wordIndex * 5 + index } as CSSProperties}>{letter}</span>
+                      ))}
+                      {wordIndex < words.length - 1 ? " " : null}
+                    </span>
+                  ))}
+                </h2>
+                <p>Ba bước từ lúc mở cổng sinh viên đến khi ghi nhận có mặt tại lớp.</p>
+              </div>
+              <ol className={styles.steps}>
+                {steps.map(({ icon, title, description }, index) => (
+                  <li key={title}>
+                    <span className={styles.stepIcon}><Icon name={icon} /></span>
+                    <div><h3>{title}</h3><p>{description}</p></div>
+                    <span className={styles.stepNumber} aria-hidden="true">0{index + 1}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <footer className={styles.footer}>
+        <div className={styles.wrap}>
+          <div className={styles.footerGrid}>
+            <div className={styles.footerAbout}>
+              <Brand />
+              <p>Cổng quản lý lớp học, bài tập và điểm danh dành cho sinh viên, giảng viên và quản trị viên.</p>
+            </div>
+            <nav aria-label="Liên kết nhanh">
+              <h2>Liên kết nhanh</h2>
+              <a href="#modules">Tính năng</a>
+              <a href="#workflow">Quy trình</a>
+            </nav>
+            <nav aria-label="Tài khoản">
+              <h2>Tài khoản</h2>
+              <Link href="/login">Đăng nhập</Link>
+              <Link href="/register">Đăng ký quản trị</Link>
+            </nav>
+          </div>
+          <div className={styles.footerBottom}>
+            <p>© {new Date().getFullYear()} E-LEARNING LMS</p>
+            <a href="#dashboard">Về đầu trang ↑</a>
           </div>
         </div>
-      </section>
-
-      <section className="lms-stat-band" aria-label="Thống kê nhanh">
-        {stats.map((item) => (
-          <div key={item.label}>
-            <strong>{item.value}</strong>
-            <span>{item.label}</span>
-            <p>{item.detail}</p>
-          </div>
-        ))}
-      </section>
-
-      <section className="lms-section" id="modules">
-        <div className="lms-section-heading">
-          <p className="lms-kicker">Module chính</p>
-          <h2>Một giao diện, đầy đủ luồng LMS</h2>
-        </div>
-
-        <div className="lms-module-grid">
-          {modules.map((module) => (
-            <article key={module.title} className="lms-module-card">
-              <h3>{module.title}</h3>
-              <p>{module.description}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="lms-workflow" id="workflow">
-        <div>
-          <p className="lms-kicker">Quy trình học tập</p>
-          <h2>Từ giao bài đến chấm điểm trong cùng một dashboard</h2>
-        </div>
-        <div className="lms-workflow-steps">
-          <span>Giảng viên giao bài</span>
-          <span>Sinh viên nộp file</span>
-          <span>Giảng viên chấm điểm</span>
-          <span>Sinh viên xem phản hồi</span>
-        </div>
-      </section>
-    </main>
+      </footer>
+    </div>
   );
 }

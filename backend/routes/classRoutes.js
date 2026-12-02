@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const { authenticate, roles } = require('../middleware/auth');
+router.use((req, res, next) => req.method === 'GET' ? next() : authenticate(req, res, () => roles('admin')(req, res, next)));
 const { getClasses, getDeletedClasses, createClass, updateClass, deleteClass, restoreClass } = require('../controllers/classController');
 
 router.get('/', getClasses);

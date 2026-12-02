@@ -1,0 +1,206 @@
+.metricIcon {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .shell {
+    --student-accent: #4338ca;
+    --student-border: #e0e4f0;
+    --student-canvas: #f5f6fc;
+    --student-tint: #eef2ff;
+  }
+
+  :global(html.dark) .shell {
+    --student-accent: #a5b4fc;
+    --student-border: #343d58;
+    --student-canvas: #111827;
+    --student-tint: #272c54;
+  }
+
+  .shell > main > div {
+    background: var(--student-canvas);
+  }
+
+  .shell > main > :global(.lms-dashboard-header) {
+    padding-inline: 28px;
+    border-bottom: 1px solid var(--student-border);
+  }
+
+  .shell :global(.lms-header-title) h1 {
+    letter-spacing: -.03em;
+    font-size: 22px;
+  }
+
+  .shell :global(.lms-header-title) p {
+    color: var(--student-accent);
+  }
+
+  .shell > aside:global(.lms-sidebar) {
+    border-right: 1px solid var(--student-border);
+  }
+
+  .shell .brand {
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--student-border);
+  }
+
+  .shell .brand > div:first-child {
+    background: #4338ca;
+    color: white;
+  }
+
+  .shell > aside:global(.lms-sidebar) nav button {
+    min-height: 48px;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .shell > aside:global(.lms-sidebar) nav button > span:first-child {
+    width: 32px;
+    height: 32px;
+    background: transparent;
+    color: inherit;
+  }
+
+  .shell > aside:global(.lms-sidebar) nav button:hover:not([aria-current]),
+  .shell > aside:global(.lms-sidebar) nav button[aria-current="page"] {
+    background: var(--student-tint) !important;
+    color: var(--student-accent) !important;
+    border-color: transparent;
+  }
+
+  .shell > aside:global(.lms-sidebar) nav button[aria-current="page"] {
+    box-shadow: inset 3px 0 var(--student-accent);
+  }
+
+  .shell :is(button, a):focus-visible {
+    outline: 2px solid var(--student-accent);
+    outline-offset: 3px;
+  }
+
+  .overview {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .overview > * {
+    margin-block: 0;
+  }
+
+  .welcome {
+    padding: 30px 32px;
+    background: linear-gradient(115deg, #211653, #3730a3 70%, #4338ca);
+    border-color: transparent;
+    color: white;
+    animation: welcome-in 240ms ease-out both;
+  }
+
+  .welcome :is(h2, p) {
+    color: #fff !important;
+  }
+
+  .welcome h2 {
+    font-size: clamp(1.8rem, 3vw, 2.6rem);
+    line-height: 1.15;
+  }
+
+  .welcome p {
+    font-weight: 550;
+    color: #e0e7ff !important;
+  }
+
+  .welcome button {
+    color: #312e81;
+    background: white;
+    transition: background-color 160ms, transform 160ms;
+  }
+
+  .welcome button:hover {
+    background: #e0e7ff;
+    transform: translateY(-2px);
+  }
+
+  .welcome button:active {
+    transform: translateY(0);
+  }
+
+  .welcome button:focus-visible {
+    outline-color: white;
+  }
+
+  .metrics {
+    order: -1;
+    gap: 12px;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+  }
+
+  .welcome {
+    order: -2;
+  }
+
+  .metrics > div {
+    border: 1px solid var(--student-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+
+  .metrics dd:first-of-type {
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+
+  .metricIcon {
+    display: block;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    padding: 6px;
+    border-radius: 8px;
+    color: var(--student-accent);
+    background: var(--student-tint);
+  }
+
+  .agenda > section,
+  .overview > section:not(.welcome) > div {
+    border-color: var(--student-border);
+  }
+
+  .schedule {
+    overflow: hidden;
+  }
+
+  .schedule thead,
+  .schedule tbody tr[data-today="true"] {
+    background: var(--student-tint);
+  }
+
+  .schedule thead th {
+    font-size: .75rem;
+    letter-spacing: .015em;
+  }
+
+  .schedule td {
+    line-height: 1.45;
+  }
+}
+
+@keyframes welcome-in {
+  from { opacity: .6; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome {
+    animation: none;
+  }
+
+  .welcome button:hover {
+    transform: none;
+  }
+}

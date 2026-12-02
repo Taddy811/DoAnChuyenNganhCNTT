@@ -1,258 +1,111 @@
-# E-Learning LMS - Hệ Thống Quản Lý Học Tập
+# DoAnChuyenNganhCNTT · E-Learning LMS
 
-Dự án LMS fullstack gồm frontend Next.js và backend Node.js/Express, hỗ trợ quản lý người dùng, chuyên ngành, môn học, lớp học, lịch học và điểm danh bằng QR/manual cho 3 vai trò: Admin, Giảng viên và Sinh viên.
+Hệ thống quản lý học tập và điểm danh cho quản trị viên, giảng viên và sinh viên. Frontend dùng Next.js 16.4.6 với App Router, React 19, TypeScript và Tailwind CSS 4. Backend dùng Node.js, Express 5, MongoDB và Mongoose.
 
-## Mục Lục
+## Tính năng
 
-- [Tính năng chính](#tính-năng-chính)
-- [Công nghệ sử dụng](#công-nghệ-sử-dụng)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [Yêu cầu môi trường](#yêu-cầu-môi-trường)
-- [Cài đặt và chạy dự án](#cài-đặt-và-chạy-dự-án)
-- [Biến môi trường backend](#biến-môi-trường-backend)
-- [Tài khoản và phân quyền](#tài-khoản-và-phân-quyền)
-- [API chính](#api-chính)
-- [Ghi chú phát triển](#ghi-chú-phát-triển)
+| Vai trò | Chức năng |
+| --- | --- |
+| Quản trị viên | Quản lý tài khoản, chuyên ngành, môn học và lớp học. Nhập danh sách tài khoản từ Excel, xếp sinh viên vào lớp và đặt lại mẫu khuôn mặt cho sinh viên khi cần. |
+| Giảng viên | Xem lịch dạy, quản lý lớp và buổi học, giao bài tập, điểm danh thủ công hoặc mở buổi điểm danh qua QR và khuôn mặt. Xem lịch sử, lọc và xuất Excel danh sách lớp hoặc lịch sử điểm danh. |
+| Sinh viên | Xem lịch học, lớp đang học, bài tập và tiến độ. Đăng ký mẫu khuôn mặt trong mục Cá nhân, điểm danh bằng QR hoặc một ảnh chính diện, xem lịch sử và mở bản đồ vị trí đã lưu. |
 
-## Tính Năng Chính
+Tài khoản được điều hướng tới `/dashboard/admin`, `/dashboard/instructor` hoặc `/dashboard/student` sau khi đăng nhập. Người dùng có thể cập nhật hồ sơ, đổi mật khẩu và sử dụng OTP qua email để khôi phục tài khoản.
 
-### Admin
+## Cấu trúc dự án
 
-- Quản lý người dùng: thêm, sửa, xóa, lọc theo vai trò và import danh sách bằng file Excel.
-- Quản lý chuyên ngành: thêm, sửa, xóa, mô tả và trạng thái.
-- Quản lý môn học: thêm, sửa, xóa, mô tả và trạng thái.
-- Quản lý lớp học: tạo lớp, gán giảng viên, phòng học, ca học, lịch học, tổng số buổi và danh sách sinh viên.
-- Cập nhật thông tin cá nhân và đổi mật khẩu.
-- Chuyển giao diện sáng/tối trong dashboard.
+| Thư mục | Nội dung |
+| --- | --- |
+| [frontend/app](frontend/app) | Giao diện đăng nhập, đăng ký và dashboard của ba vai trò |
+| [frontend/components](frontend/components) | Thành phần giao diện dùng chung, camera khuôn mặt và chi tiết điểm danh |
+| [frontend/lib](frontend/lib) | Hàm gọi API, lấy GPS và hỗ trợ xuất Excel |
+| [backend/routes](backend/routes), [backend/controllers](backend/controllers) | Định tuyến, phân quyền và xử lý nghiệp vụ |
+| [backend/models](backend/models), [backend/services](backend/services) | Mô hình MongoDB và các dịch vụ điểm danh |
+| [backend/vision](backend/vision) | Cài đặt và vận hành OpenCV với YuNet, SFace |
 
-### Giảng Viên
+## Cài đặt và chạy
 
-- Xem lịch giảng dạy được sinh từ cấu hình lớp học và buổi học thủ công.
-- Quản lý lớp phụ trách và danh sách sinh viên.
-- Điểm danh thủ công theo lớp/buổi học.
-- Tạo mã QR điểm danh, kết thúc phiên QR và theo dõi sinh viên đã quét.
-- Thu phóng mã QR để dễ trình chiếu trên màn hình.
-- Xem lịch sử điểm danh và lọc theo lớp, trạng thái, ngày.
-- Quản lý buổi học thủ công.
-- Xem lịch sử lương/thu nhập theo buổi dạy.
-- Cập nhật thông tin cá nhân và đổi mật khẩu.
-- Chuyển giao diện sáng/tối trong dashboard.
+Cần Node.js **20.19 trở lên**, npm và MongoDB cục bộ hoặc MongoDB Atlas. Để dùng chức năng khuôn mặt, cài Python 3.11 hoặc 3.12 trên máy chạy backend.
 
-### Sinh Viên
+Tại thư mục gốc, chạy các lệnh sau trong PowerShell.
 
-- Dashboard tổng quan gọn: lớp đang học, lịch hôm nay, lịch sắp tới, tỷ lệ điểm danh và tiến độ lớp.
-- Quét QR điểm danh bằng camera trình duyệt.
-- Xem lớp học của tôi, tiến độ số buổi và lịch sử theo từng lớp.
-- Xem lịch học dạng calendar hoặc danh sách.
-- Xem lịch sử điểm danh và lọc theo lớp, trạng thái, ngày.
-- Cập nhật thông tin cá nhân và đổi mật khẩu.
-- Chuyển giao diện sáng/tối trong dashboard.
-
-### Xác Thực Và Hệ Thống
-
-- Đăng ký, đăng nhập và điều hướng theo vai trò.
-- Mật khẩu được lưu dạng plain text theo cấu hình hiện tại.
-- Quên mật khẩu bằng OTP gửi qua email.
-- Frontend gọi API qua rewrites `/api/*` đến backend `http://localhost:5000/api/*`.
-
-## Công Nghệ Sử Dụng
-
-### Frontend
-
-- Next.js 16 App Router
-- React 19
-- TypeScript
-- Tailwind CSS 4
-- `@yudiel/react-qr-scanner` để quét QR
-- `qrcode.react` để hiển thị QR
-- `xlsx` để xử lý import Excel
-
-### Backend
-
-- Node.js
-- Express 5
-- MongoDB và Mongoose
-- `jsonwebtoken`
-- `nodemailer`
-- `dotenv`
-- `cors`
-
-## Cấu Trúc Thư Mục
-
-```text
-LMS-Project/
-├── backend/
-│   ├── controllers/          # Xử lý nghiệp vụ API
-│   ├── models/               # Mongoose schemas
-│   ├── routes/               # Định tuyến API
-│   ├── server.js             # Entry point Express server
-│   └── package.json
-│
-├── frontend/
-│   ├── app/
-│   │   ├── dashboard/
-│   │   │   ├── admin/        # Dashboard Admin
-│   │   │   ├── instructor/   # Dashboard Giảng viên
-│   │   │   └── student/      # Dashboard Sinh viên
-│   │   ├── login/            # Đăng nhập / quên mật khẩu
-│   │   ├── register/         # Đăng ký
-│   │   ├── globals.css
-│   │   ├── layout.tsx
-│   │   └── page.tsx
-│   ├── components/
-│   │   ├── ProfileSettings.tsx
-│   │   └── ThemeToggle.tsx
-│   ├── next.config.ts        # Rewrite /api sang backend
-│   └── package.json
-│
-├── package.json              # Script chạy cả frontend và backend
-└── README.md
+```powershell
+npm ci
+npm --prefix backend ci
+npm --prefix frontend ci
+if (-not (Test-Path backend/.env)) {
+    Copy-Item backend/.env.example backend/.env
+}
 ```
 
-## Yêu Cầu Môi Trường
+Điền cấu hình trong `backend/.env` theo phần bên dưới và khởi động MongoDB. Sau đó, dùng lệnh sau để mở cả frontend và backend.
 
-- Node.js 20+ khuyến nghị
-- npm
-- MongoDB local hoặc MongoDB Atlas
-- Tài khoản email SMTP/App Password nếu dùng chức năng quên mật khẩu
-
-## Cài Đặt Và Chạy Dự Án
-
-### 1. Cài dependencies
-
-```bash
-npm install
-cd backend && npm install
-cd ../frontend && npm install
-```
-
-### 2. Tạo file `.env` cho backend
-
-Tạo file `backend/.env` theo mẫu ở phần [Biến môi trường backend](#biến-môi-trường-backend).
-
-### 3. Chạy frontend và backend cùng lúc
-
-Tại thư mục gốc:
-
-```bash
+```powershell
 npm run dev
 ```
 
-Mặc định:
+Frontend mặc định chạy ở `http://localhost:3000`, backend ở `http://localhost:5000`. Có thể chạy riêng bằng `npm run backend` và `npm run frontend` từ thư mục gốc trong hai terminal. Nếu đổi cổng backend, sửa đích chuyển tiếp `/api/*` và `/uploads/*` trong [frontend/next.config.ts](frontend/next.config.ts).
 
-- Frontend: `http://localhost:3000`
-- Backend: `http://localhost:5000`
+Để cài OpenCV và mô hình khuôn mặt, chạy lệnh sau từ thư mục gốc. Xem thêm [hướng dẫn OpenCV](backend/vision/README.md).
 
-### 4. Chạy riêng từng phần
-
-```bash
-npm run backend
-npm run frontend
+```powershell
+npm --prefix backend run face:setup
 ```
 
-Hoặc:
+## Biến môi trường backend
 
-```bash
-cd backend
-npm run dev
+Mẫu đầy đủ nằm trong [backend/.env.example](backend/.env.example). `MONGO_URI` phải chỉ tới database của dự án và `PORT` mặc định là `5000`. Ví dụ kết nối cục bộ là `mongodb://127.0.0.1:27017/lms-project`.
+
+| Biến | Cách cấu hình |
+| --- | --- |
+| `JWT_SECRET`, `QR_SECRET` | Dùng hai khóa ngẫu nhiên riêng. Khi chạy production, mỗi khóa phải có ít nhất 32 ký tự. |
+| `DATA_ENCRYPTION_KEY` | Khóa mã hóa GPS và mẫu khuôn mặt. Dùng 64 ký tự hex. Giữ lại khóa hiện có để đọc dữ liệu đã mã hóa. |
+| `EMAIL_USER`, `EMAIL_PASS` | Tài khoản gửi email và mật khẩu ứng dụng dùng cho OTP khôi phục mật khẩu. |
+| `GEOCODING_REVERSE_URL`, `GEOCODING_API_KEY` | URL dịch vụ tra địa chỉ tương thích Nominatim và token Bearer nếu dịch vụ yêu cầu. |
+| `GOOGLE_MAPS_GEOCODING_API_KEY` | Khóa Google Geocoding API tùy chọn. |
+| `FACE_PYTHON`, `FACE_COSINE_THRESHOLD` | Đường dẫn Python tùy chọn và ngưỡng so khớp SFace. Mặc định dùng `backend/.venv` và ngưỡng `0.45`. |
+
+Có thể tạo khóa ngẫu nhiên bằng lệnh sau. Chạy riêng cho từng khóa và lưu kết quả vào `backend/.env`.
+
+```powershell
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
 ```
 
-```bash
-cd frontend
-npm run dev
+Giữ khóa thật và thông tin đăng nhập trong `backend/.env` trên máy chạy ứng dụng.
+
+## Sử dụng điểm danh
+
+1. Giảng viên mở **Điểm danh**, chọn lớp rồi bấm **Mở buổi và tạo QR**. Mã QR có hiệu lực 60 giây.
+2. Sinh viên vào **Điểm danh** và chọn **Quét mã QR** hoặc **Quét khuôn mặt**. Trình duyệt cần quyền camera và vị trí. Dùng localhost trên máy phát triển hoặc HTTPS khi truy cập từ thiết bị khác.
+3. Hệ thống chờ tối đa 30 giây để lấy mẫu GPS mới có sai số ước tính từ 10 m trở xuống. Khi mẫu chưa đạt, sinh viên có thể lấy lại vị trí.
+4. Sau lần quét khuôn mặt thành công, giảng viên phụ trách có thể mở lần 2 cho từng sinh viên trong buổi đang mở. Lịch sử lưu giờ và vị trí của hai lần trong cùng bản ghi chuyên cần theo lớp và ngày học.
+
+Sinh viên và giảng viên có thể mở **Lịch sử điểm danh → Xem chi tiết**, sau đó xem tọa độ đã lưu trên OpenStreetMap hoặc Google Maps. Việc hiển thị địa chỉ chi tiết phụ thuộc vào dữ liệu của dịch vụ tra địa chỉ. Khi thiếu địa chỉ chi tiết và có dữ liệu GeoNames cục bộ, giao diện hiển thị tên địa danh gần đó cùng khoảng cách tham khảo.
+
+## API chính
+
+| Nhóm | Chức năng |
+| --- | --- |
+| `/api/auth`, `/api/user` | Tài khoản, xác thực, hồ sơ và ảnh đại diện |
+| `/api/majors`, `/api/subjects`, `/api/classes`, `/api/sessions`, `/api/assignments` | Chuyên ngành, môn học, lớp, buổi học và bài tập |
+| `/api/instructor/start`, `/api/instructor/qr/:sessionId`, `/api/instructor/end/:sessionId` | Mở buổi, lấy mã QR và kết thúc buổi |
+| `/api/student/scan-qr`, `/api/face` | Điểm danh QR, hồ sơ khuôn mặt, buổi học và quyền lần 2 |
+| `/api/attendance`, `/api/attendance/:id/details` | Điểm danh thủ công, lịch sử và vị trí từng lần điểm danh |
+
+## Kiểm thử và build
+
+Chạy các lệnh kiểm thử và build sau từ thư mục gốc.
+
+```powershell
+npm --prefix backend test
+npm --prefix frontend run test:qr:gps
+npm --prefix frontend run lint
+npm --prefix frontend run build
 ```
 
-### 5. Build frontend
+Kiểm thử tích hợp backend khởi động MongoDB tạm bằng `mongodb-memory-server`. Lần đầu có thể cần tải trình chạy MongoDB. Để kiểm tra TypeScript riêng, chạy `npx tsc --noEmit` trong [frontend](frontend).
 
-```bash
-cd frontend
-npm run build
-```
-
-## Biến Môi Trường Backend
-
-File: `backend/.env`
-
-```env
-MONGO_URI=mongodb://127.0.0.1:27017/lms-project
-PORT=5000
-EMAIL_USER=your_email@gmail.com
-EMAIL_PASS=your_app_password
-QR_SECRET=change_this_qr_secret
-```
-
-Ghi chú:
-
-- `MONGO_URI` bắt buộc để backend kết nối MongoDB.
-- `EMAIL_USER` và `EMAIL_PASS` cần cho chức năng quên mật khẩu/OTP.
-- `QR_SECRET` dùng để ký và xác thực token QR điểm danh. Nếu không khai báo, backend sẽ dùng giá trị mặc định trong code.
-- File `.env` không được commit lên git.
-
-## Tài Khoản Và Phân Quyền
-
-Hệ thống có 3 vai trò:
-
-- `admin`: quản lý người dùng, chuyên ngành, môn học và lớp học.
-- `instructor`: quản lý lớp phụ trách, lịch dạy, điểm danh, QR và lương.
-- `student`: xem lịch học, lớp học, lịch sử điểm danh và quét QR.
-
-Sau khi đăng nhập, frontend tự điều hướng theo `role`:
-
-- `/dashboard/admin`
-- `/dashboard/instructor`
-- `/dashboard/student`
-
-## API Chính
-
-Backend mount các nhóm API sau:
-
-```text
-/api/auth         Đăng ký, đăng nhập, quên mật khẩu, quản lý/import users
-/api/user         Cập nhật hồ sơ, lịch sử lương giảng viên
-/api/majors       CRUD chuyên ngành
-/api/subjects     CRUD môn học
-/api/classes      CRUD lớp học
-/api/sessions     CRUD buổi học thủ công
-/api/attendance   Lưu và đọc lịch sử điểm danh
-/api/instructor   Phiên QR, lịch sử giảng dạy, lịch sử lương
-/api/student      Quét QR điểm danh
-```
-
-Một số endpoint đang dùng:
-
-```text
-POST   /api/auth/register
-POST   /api/auth/login
-POST   /api/auth/forgot-password
-POST   /api/auth/reset-password
-GET    /api/auth/users
-POST   /api/auth/import
-
-GET    /api/classes
-POST   /api/classes
-PUT    /api/classes/:id
-DELETE /api/classes/:id
-
-POST   /api/instructor/start
-GET    /api/instructor/qr/:sessionId
-PUT    /api/instructor/end/:sessionId
-GET    /api/instructor/history/:instructorId
-GET    /api/instructor/salary-history/:instructorId
-
-POST   /api/student/scan-qr
-GET    /api/attendance
-POST   /api/attendance
-```
-
-## Ghi Chú Phát Triển
-
-- Frontend đang gọi API bằng path tương đối `/api/...`; Next.js rewrite sang backend trong `frontend/next.config.ts`.
-- Khi đổi port backend, cần cập nhật lại `destination` trong `frontend/next.config.ts`.
-- QR điểm danh cần camera browser và thường nên chạy trên `localhost` hoặc HTTPS để được phép truy cập camera.
-- Nếu Next.js báo warning về nhiều lockfile, có thể giữ nguyên nếu project vẫn build/chạy được; warning này do có `package-lock.json` ở thư mục gốc và trong `frontend`.
-- Nên chạy `npm run build` trong `frontend` trước khi nộp bài hoặc deploy.
-
-## Thành Viên
+## Thành viên
 
 | STT | Họ và tên | MSSV | Vai trò | Tỉ lệ hoàn thành |
 | --- | --- | --- | --- | --- |

@@ -1,186 +1,159 @@
-﻿/* eslint-disable @typescript-eslint/no-explicit-any */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useMobileLayout } from '@/lib/useResponsiveLayout';
+import { AcademicLayout, type NavigationGroup } from "../student/StudentLayout";
+import { Badge, DateRange, EmptyState, FilterToolbar, Icon, LoadingState, Progress, SectionCard, StatCards, attendanceTone } from "../student/StudentUI";
+import styles from "../student/student.module.css";
+import ui from "./instructor.module.css";
+import { DataTable, Facts } from "./InstructorUI";
+
+import ModalFrame from '@/components/ModalFrame';
+import { authenticatedFetch } from '@/lib/api';
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from 'qrcode.react';
+import QRPresentation from "./QRPresentation";
 import ProfileSettings from "@/components/ProfileSettings";
-import ThemeToggle from "@/components/ThemeToggle";
-import InstructorAssignments from "@/components/InstructorAssignments";
+import InstructorAssignments, { submissionCounts, useInstructorAssignments } from "@/components/InstructorAssignments";
+import AttendanceDetails from '@/components/AttendanceDetails';
+import { attendanceTime, createStudentLookup, exportAttendanceHistory, exportClassRoster, filterAttendanceHistory } from '@/lib/instructorExcel';
 
-type SidebarIconName =
-  | "logo"
-  | "calendar"
-  | "classes"
-  | "assignments"
-  | "attendance"
-  | "history"
-  | "sessions"
-  | "salary"
-  | "profile"
-  | "logout";
+const instructorGroups: NavigationGroup[] = [
+  { title: "Giảng dạy", items: [
+    { id: "schedule", label: "Lịch giảng dạy", icon: "calendar" },
+    { id: "classes", label: "Quản lý lớp học", icon: "classes" },
+    { id: "sessions", label: "Quản lý buổi học", icon: "clock" },
+    { id: "assignments", label: "Bài tập", icon: "assignments" },
+  ] },
+  { title: "Điểm danh", items: [
+    { id: "attendance", label: "Điểm danh", icon: "qr" },
+    { id: "history", label: "Lịch sử điểm danh", icon: "history" },
+  ] },
+  { title: "Tài khoản", items: [{ id: "profile", label: "Thông tin cá nhân", icon: "profile" }] },
+];
 
-const sidebarIconPaths: Record<SidebarIconName, ReactNode> = {
-  logo: (
-    <>
-      <path d="m4 8 8-4 8 4-8 4-8-4Z" />
-      <path d="m6 10 6 3 6-3" />
-      <path d="M8 12v4c2.4 1.7 5.6 1.7 8 0v-4" />
-    </>
-  ),
-  calendar: (
-    <>
-      <rect x="3" y="4" width="18" height="17" rx="2" />
-      <path d="M8 2v4" />
-      <path d="M16 2v4" />
-      <path d="M3 10h18" />
-      <path d="M8 14h.01" />
-      <path d="M12 14h.01" />
-      <path d="M16 14h.01" />
-      <path d="M8 18h.01" />
-      <path d="M12 18h.01" />
-    </>
-  ),
-  classes: (
-    <>
-      <path d="M3 21h18" />
-      <path d="M5 21V7l7-4 7 4v14" />
-      <path d="M9 21v-6h6v6" />
-      <path d="M9 10h.01" />
-      <path d="M15 10h.01" />
-      <path d="M9 13h.01" />
-      <path d="M15 13h.01" />
-    </>
-  ),
-  assignments: (
-    <>
-      <path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-      <path d="M15 3v5h5" />
-      <path d="M9 13h6" />
-      <path d="M9 17h4" />
-    </>
-  ),
-  attendance: (
-    <>
-      <path d="M9 4h6l1 2h3v15H5V6h3l1-2Z" />
-      <path d="m8 13 2 2 5-5" />
-      <path d="M9 4h6" />
-    </>
-  ),
-  history: (
-    <>
-      <path d="M3 12a9 9 0 1 0 3-6.7" />
-      <path d="M3 4v5h5" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  sessions: (
-    <>
-      <rect x="4" y="5" width="16" height="16" rx="2" />
-      <path d="M8 3v4" />
-      <path d="M16 3v4" />
-      <path d="M4 11h16" />
-      <path d="M8 15h8" />
-      <path d="M8 18h5" />
-    </>
-  ),
-  salary: (
-    <>
-      <rect x="3" y="6" width="18" height="12" rx="2" />
-      <circle cx="12" cy="12" r="3" />
-      <path d="M6 9h.01" />
-      <path d="M18 15h.01" />
-    </>
-  ),
-  profile: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21a8 8 0 0 1 16 0" />
-    </>
-  ),
-  logout: (
-    <>
-      <path d="M10 17l5-5-5-5" />
-      <path d="M15 12H3" />
-      <path d="M21 3v18h-6" />
-    </>
-  ),
-};
+const methodLabels: Record<string, string> = { qr: "QR", sface: "Khuôn mặt", face: "Khuôn mặt", photo: "Ảnh", manual: "Điểm danh tay" };
+const methodName = (method?: string) => methodLabels[method || ""] || "Không rõ phương thức";
 
-function SidebarIcon({ name, className = "" }: { name: SidebarIconName; className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-      viewBox="0 0 24 24"
-    >
-      {sidebarIconPaths[name]}
-    </svg>
-  );
+async function readWorkspace(endpoint: string, signal?: AbortSignal) {
+  try {
+    const response = await authenticatedFetch(endpoint, { signal });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
 }
 
-function SidebarItem({
-  icon,
-  label,
-  active,
-  onClick,
-}: {
-  icon: SidebarIconName;
-  label: string;
-  active: boolean;
-  onClick: () => void;
+function ExcelExportButton({ empty, emptyMessage, onExport }: {
+  empty: boolean;
+  emptyMessage: string;
+  onExport: () => Promise<void>;
 }) {
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState('');
+
+  async function download() {
+    setExporting(true);
+    setError('');
+    try {
+      await onExport();
+    } catch {
+      setError('Không thể xuất Excel. Vui lòng thử lại.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`group flex w-full items-center gap-4 rounded-xl border px-4 py-3.5 text-left text-[15px] font-bold transition ${
-        active
-          ? "border-violet-200 bg-violet-50 text-violet-700 shadow-sm"
-          : "border-transparent text-slate-500 hover:border-violet-100 hover:bg-violet-50/60 hover:text-violet-700"
-      }`}
-    >
-      <span
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
-          active ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-500 group-hover:bg-violet-100 group-hover:text-violet-700"
-        }`}
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={empty || exporting}
+        onClick={download}
+        className={styles.button}
       >
-        <SidebarIcon name={icon} className="h-5 w-5" />
-      </span>
-      <span className="truncate">{label}</span>
-    </button>
+        {exporting ? 'Đang xuất Excel…' : 'Xuất Excel'}
+      </button>
+      {(empty || error) && <p role="status" className={styles.muted}>{empty ? emptyMessage : error}</p>}
+    </div>
   );
 }
 
 export default function InstructorDashboard() {
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [user, setUser] = useState<any>(null);
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState("schedule");
+  const assignmentData = useInstructorAssignments(user, activeTab === "schedule" || activeTab === "assignments");
 
   // ================= STATE DỮ LIỆU =================
   const [myClasses, setMyClasses] = useState<any[]>([]);
   const [usersData, setUsersData] = useState<any[]>([]);
+  const studentLookup = useMemo(() => createStudentLookup(usersData), [usersData]);
   const [historyData, setHistoryData] = useState<any[]>([]);
   const [sessionsData, setSessionsData] = useState<any[]>([]);
+  const [workspaceLoad, setWorkspaceLoad] = useState<{ pending: boolean; failed: string[] }>({ pending: true, failed: [] });
+  const [actionNotice, setActionNotice] = useState<{ area: "attendance" | "sessions"; text: string; tone: "error" | "success" } | null>(null);
 
   // ================= STATE QUẢN LÝ LỚP HỌC =================
   const [searchQuery, setSearchQuery] = useState("");
   const [shiftFilter, setShiftFilter] = useState("");
+  const [classView, setClassView] = useState<"table" | "grid">(() => {
+    try { return localStorage.getItem("lms.instructor.classView") === "grid" ? "grid" : "table"; } catch { return "table"; }
+  });
+  const [sessionView, setSessionView] = useState<"table" | "timeline">("table");
+  const [rosterSearch, setRosterSearch] = useState("");
+  const [rosterStatus, setRosterStatus] = useState("");
+  const [lessonDetail, setLessonDetail] = useState<{ date: string; status?: string; note?: string; classId?: string; className?: string; subject?: string; shift?: string; room?: string } | null>(null);
+  const [presenting, setPresenting] = useState(false);
+  const closePresentation = useCallback(() => setPresenting(false), []);
   const [isClassDetailModalOpen, setIsClassDetailModalOpen] = useState(false);
   const [selectedClassDetail, setSelectedClassDetail] = useState<any>(null);
+  const classRoster = (selectedClassDetail?.students as string[] | undefined)?.map(studentLookup.rosterEntry) ?? [];
 
   // ================= STATE ĐIỂM DANH =================
   const [attSelectedClass, setAttSelectedClass] = useState("");
   const [attSelectedDate, setAttSelectedDate] = useState("");
+  type FaceRoundRow = { id: string; studentId?: string; studentName: string; firstDone: boolean; firstAt?: string | null; secondOpen: boolean; secondAt: string | null };
+  const [faceRounds, setFaceRounds] = useState<{ url: string; open: boolean; rows: FaceRoundRow[] } | null>(null);
+  const [faceRoundError, setFaceRoundError] = useState('');
+  const [faceRoundReload, setFaceRoundReload] = useState(0);
+  const [openingSecond, setOpeningSecond] = useState<string | null>(null);
+  const roundsPath = attSelectedClass && attSelectedDate ? '/api/face/instructor/' + attSelectedClass + '/rounds' : '';
+  const roundsQuery = '?date=' + encodeURIComponent(attSelectedDate);
+  const roundsUrl = roundsPath ? roundsPath + roundsQuery : '';
+  const selectedRounds = faceRounds?.url === roundsUrl ? faceRounds : null;
+
+  async function openSecond(row: FaceRoundRow) {
+    if (!selectedRounds?.open || openingSecond) return;
+    setOpeningSecond(row.id);
+    setFaceRoundError('');
+    try {
+      const response = await authenticatedFetch(roundsPath + '/' + row.id + roundsQuery, { method: 'PUT' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message);
+      setFaceRounds(current => current?.url === roundsUrl
+        ? { ...current, rows: current.rows.map(item => item.id === row.id ? { ...item, ...data } : item) }
+        : current);
+    } catch (error) {
+      setFaceRoundError(error instanceof Error ? error.message : 'Không mở được lần 2.');
+    } finally {
+      setOpeningSecond(null);
+      setFaceRoundReload(n => n + 1);
+    }
+  }
+
   const [attendanceList, setAttendanceList] = useState<any[]>([]);
   const [qrToken, setQrToken] = useState("");
+  const [qrExpires, setQrExpires] = useState(0);
   const [qrTimeLeft, setQrTimeLeft] = useState(0);
-  const [qrSize, setQrSize] = useState(68);
+  const [qrSize, setQrSize] = useState(148);
+  const [creatingQr, setCreatingQr] = useState(false);
+  const [closingSession, setClosingSession] = useState(false);
+  const [qrScope, setQrScope] = useState<{ id: string; classId: string; date: string } | null>(null);
 
   // ================= STATE LỊCH SỬ ĐIỂM DANH =================
   const [historyFilterClass, setHistoryFilterClass] = useState("");
@@ -204,103 +177,163 @@ export default function InstructorDashboard() {
   const [scheduleSubject, setScheduleSubject] = useState("");
   const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
   const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
-  const [scheduleViewMode, setScheduleViewMode] = useState<'calendar' | 'list'>('calendar');
+  const [preferredScheduleView, setScheduleViewMode] = useState<'calendar' | 'list' | null>(null);
+  const mobileLayout = useMobileLayout();
+  const scheduleViewMode = preferredScheduleView ?? (mobileLayout ? 'list' : 'calendar');
+  const selectedSession = qrScope?.classId === attSelectedClass && qrScope.date === attSelectedDate ? qrScope : null;
+  const canRenewQr = Boolean(selectedSession && selectedRounds?.open);
 
-  // ================= STATE LƯƠNG =================
-  const [salaryHistory, setSalaryHistory] = useState<any[]>([]);
-
-  // ================= ĐẾM NGƯỢC QR CODE BIẾN ĐỔI THEO LỚP ĐANG CHỌN ĐỂ ĐIỂM DANH =================
   const handleGenerateQR = async () => {
+    if (creatingQr || closingSession) return;
     if (!attSelectedClass) return alert("Vui lòng chọn lớp học trước khi tạo mã QR!");
     if (!user?._id && !user?.id) return alert("Không tìm thấy thông tin giảng viên!");
 
+    setActionNotice(null);
+    setCreatingQr(true);
     try {
-      const sessionRes = await fetch("/api/instructor/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          classId: attSelectedClass,
-          instructorId: user._id || user.id,
-        }),
-      });
+      let sessionId = canRenewQr ? selectedSession?.id : undefined;
+      if (!sessionId) {
+        const sessionRes = await authenticatedFetch("/api/instructor/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            classId: attSelectedClass,
+            instructorId: user._id || user.id,
+          }),
+        });
 
-      if (!sessionRes.ok) {
-        const errorData = await sessionRes.json().catch(() => null);
-        alert(errorData?.message || "Không thể bắt đầu ca điểm danh!");
-        return;
+        if (!sessionRes.ok) {
+          const errorData = await sessionRes.json().catch(() => null);
+          setActionNotice({ area: "attendance", tone: "error", text: errorData?.message || "Không thể mở phiên điểm danh." });
+          return;
+        }
+
+        const session = await sessionRes.json();
+        sessionId = session._id;
+        setQrToken("");
+        setQrTimeLeft(0);
+        setQrScope({ id: session._id, classId: attSelectedClass, date: session.date });
+        setAttSelectedDate(session.date);
+        setFaceRoundReload(n => n + 1);
       }
-
-      const session = await sessionRes.json();
-      const qrRes = await fetch(`/api/instructor/qr/${session._id}`);
+      const qrRes = await authenticatedFetch(`/api/instructor/qr/${sessionId}`);
 
       if (!qrRes.ok) {
         const errorData = await qrRes.json().catch(() => null);
-        alert(errorData?.message || "Không thể tạo mã QR!");
+        setActionNotice({ area: "attendance", tone: "error", text: errorData?.message || "Không thể tạo mã QR." });
         return;
       }
 
       const data = await qrRes.json();
       setQrToken(data.qrToken);
-      setQrTimeLeft(60);
+      let expires = Date.now() + 60_000;
+      try {
+        const claim = JSON.parse(atob(data.qrToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+        if (Number.isFinite(claim.exp)) expires = claim.exp * 1000;
+      } catch { /* Older responses still use the established 60-second display. */ }
+      setQrExpires(expires);
+      setQrTimeLeft(Math.max(0, Math.ceil((expires - Date.now()) / 1000)));
     } catch {
-      alert("Lỗi kết nối khi tạo mã QR!");
+      setActionNotice({ area: "attendance", tone: "error", text: "Lỗi kết nối khi tạo mã QR." });
+    } finally {
+      setCreatingQr(false);
     }
   };
 
-  useEffect(() => {
-    if (!qrToken || qrTimeLeft <= 0) return;
-    const timer = setInterval(() => {
-      setQrTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setQrToken("");
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [qrToken, qrTimeLeft]);
-
-  async function fetchUsers() {
-    const res = await fetch("/api/auth/users");
-    if (res.ok) setUsersData(await res.json());
-  }
-
-  async function fetchMyClasses(instructorName: string) {
-    const res = await fetch("/api/classes");
-    if (res.ok) {
-      const allClasses = await res.json();
-      setMyClasses(allClasses.filter((c: any) => c.instructor === instructorName));
+  async function closeSelectedSession() {
+    if (!selectedSession || closingSession || !confirm("Đóng phiên điểm danh của lớp đã chọn?")) return;
+    setClosingSession(true);
+    setActionNotice(null);
+    try {
+      const response = await authenticatedFetch("/api/instructor/end/" + selectedSession.id, { method: "PUT" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message || "Không thể đóng phiên điểm danh.");
+      setQrToken("");
+      setQrTimeLeft(0);
+      setQrScope(null);
+      setFaceRounds(current => current?.url === roundsUrl ? { ...current, open: false } : current);
+      setFaceRoundReload(count => count + 1);
+      setActionNotice({ area: "attendance", tone: "success", text: "Đã đóng phiên điểm danh." });
+    } catch (error) {
+      setActionNotice({ area: "attendance", tone: "error", text: error instanceof Error ? error.message : "Không thể đóng phiên điểm danh." });
+    } finally {
+      setClosingSession(false);
     }
   }
 
-  async function fetchAttendanceHistory(instructorName: string) {
-    const res = await fetch("/api/attendance");
-    if (res.ok) {
-      const data = await res.json();
-      const myHistory = data.filter((d: any) => d.instructor === instructorName);
+  useEffect(() => {
+    if (!qrToken || activeTab !== "attendance") return;
+    function update() {
+      const remaining = Math.max(0, Math.ceil((qrExpires - Date.now()) / 1000));
+      setQrTimeLeft(remaining);
+      if (!remaining) setQrToken("");
+    }
+    const timer = setInterval(update, 500);
+    return () => clearInterval(timer);
+  }, [activeTab, qrToken, qrExpires]);
+
+  const fetchUsers = useCallback(async () => {
+    const data = await readWorkspace("/api/auth/users");
+    if (data) setUsersData(data);
+    return data !== null;
+  }, []);
+
+  const fetchMyClasses = useCallback(async (instructorName: string) => {
+    const allClasses = await readWorkspace("/api/classes");
+    if (allClasses) {
+      setMyClasses(allClasses.filter((c: any) => c.instructor === instructorName));
+    }
+    return allClasses !== null;
+  }, []);
+
+  const fetchAttendanceHistory = useCallback(async (signal?: AbortSignal) => {
+    const data = await readWorkspace("/api/attendance", signal);
+    if (data && !signal?.aborted) {
+      // The API scopes history to classes currently assigned to this teacher.
+      const myHistory = Array.isArray(data) ? data : [];
       const formatted = myHistory.map((item: any) => ({
-        id: item._id, studentName: item.studentName, className: item.className, subjectName: item.subjectName,
-        date: item.date, status: item.status, note: item.note || "-", timestamp: new Date(item.updatedAt).toLocaleString("vi-VN")
+        id: item._id, studentName: item.studentName, classId: item.classId, className: item.className, subjectName: item.subjectName,
+        studentId: item.studentId, storedStudentCode: item.studentCode,
+        date: item.date, shift: item.lessonPeriod, status: item.status, method: item.method, note: item.note || "-", time: attendanceTime(item.recordedAt)
       }));
       setHistoryData(formatted);
     }
-  }
+    return data !== null;
+  }, []);
 
-  async function fetchSessions() {
-    const res = await fetch("/api/sessions");
-    if (res.ok) setSessionsData(await res.json());
-  }
-
-  async function fetchSalaryHistory(instructorId: string) {
-    try {
-      const res = await fetch(`/api/instructor/salary-history/${instructorId}`);
-      if (res.ok) setSalaryHistory(await res.json());
-    } catch {
-      console.error("Chưa kết nối API lương");
+  useEffect(() => {
+    if (activeTab !== 'attendance' || !roundsUrl) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const response = await authenticatedFetch(roundsUrl, { signal: controller.signal, cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted && Array.isArray(data?.rows)) {
+          setFaceRounds({ ...data, url: roundsUrl });
+          if (data.open) await fetchAttendanceHistory(controller.signal);
+        }
+      } catch { /* The next refresh retries any temporary connection failure. */ }
+      finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 5000);
+      }
     }
-  }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [activeTab, roundsUrl, faceRoundReload, fetchAttendanceHistory]);
+
+  const fetchSessions = useCallback(async () => {
+    const data = await readWorkspace("/api/sessions");
+    if (data) setSessionsData(data);
+    return data !== null;
+  }, []);
+
+  const loadWorkspace = useCallback(async (name: string) => {
+    const labels = ["danh sách tài khoản", "lớp học", "lịch sử điểm danh", "buổi học"];
+    const results = await Promise.all([fetchUsers(), fetchMyClasses(name), fetchAttendanceHistory(), fetchSessions()]);
+    setWorkspaceLoad({ pending: false, failed: labels.filter((_, index) => !results[index]) });
+  }, [fetchUsers, fetchMyClasses, fetchAttendanceHistory, fetchSessions]);
 
   // ================= FETCH DỮ LIỆU BAN ĐẦU =================
   useEffect(() => {
@@ -315,15 +348,11 @@ export default function InstructorDashboard() {
       }
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setUser(parsedUser);
-      fetchUsers();
-      fetchMyClasses(parsedUser.name);
-      fetchAttendanceHistory(parsedUser.name);
-      fetchSessions();
-      fetchSalaryHistory(parsedUser._id || parsedUser.id);
+      void loadWorkspace(parsedUser.name);
     }
-  }, [router]);
+  }, [router, loadWorkspace]);
 
-  const handleLogout = () => { localStorage.removeItem("user"); router.push("/login"); };
+  const handleLogout = () => { localStorage.removeItem("user"); localStorage.removeItem("accessToken"); router.push("/login"); };
 
   const formatDate = (dateString: string) => {
     if (!dateString) return "N/A";
@@ -341,7 +370,7 @@ export default function InstructorDashboard() {
   };
 
   const displayedClasses = myClasses.filter(c => {
-    const matchSearch = (c.name + c.subject + c.room).toLowerCase().includes(searchQuery.toLowerCase());
+    const matchSearch = [c.name, c.subject, c.room].some(value => String(value ?? "").toLocaleLowerCase("vi-VN").includes(searchQuery.trim().toLocaleLowerCase("vi-VN")));
     const matchShift = shiftFilter === "" || c.shift === shiftFilter;
     return matchSearch && matchShift;
   });
@@ -386,48 +415,45 @@ export default function InstructorDashboard() {
     };
 
     try {
-      const res = await fetch("/api/attendance", { 
+      const res = await authenticatedFetch("/api/attendance", {
         method: "POST", 
         headers: { "Content-Type": "application/json" }, 
         body: JSON.stringify(payload) 
       });
       
       if (res.ok) { 
-        alert("🎉 Đã lưu kết quả điểm danh vào cơ sở dữ liệu!"); 
-        fetchAttendanceHistory(user.name);
-        fetchSalaryHistory(user._id || user.id); 
+        setActionNotice({ area: "attendance", tone: "success", text: "Đã lưu kết quả điểm danh." });
+        fetchAttendanceHistory();
       } else {
-        alert("Lỗi khi lưu điểm danh!");
+        setActionNotice({ area: "attendance", tone: "error", text: "Không thể lưu kết quả điểm danh." });
       }
-    } catch { alert("Lỗi mạng!"); }
+    } catch { setActionNotice({ area: "attendance", tone: "error", text: "Mất kết nối khi lưu điểm danh." }); }
   };
 
-  const attTotalStudents = attendanceList.length;
-  const attPresentCount = attendanceList.filter(a => a.status === 'Có mặt').length;
-  const attAbsentCount = attendanceList.filter(a => a.status === 'Vắng').length;
-  const attLateCount = attendanceList.filter(a => a.status === 'Muộn').length;
+  function faceRoundFor(reference: string) {
+    const matchingUsers = usersData.filter(user => user.role === 'student' &&
+      [user._id, user.id, user.name, user.username].includes(reference));
+    const candidates = selectedRounds?.rows.filter(row => row.studentId
+      ? row.studentId === reference || (matchingUsers.length === 1 &&
+        [matchingUsers[0]._id, matchingUsers[0].id].includes(row.studentId))
+      : row.studentName === reference && matchingUsers.length <= 1);
+    return candidates?.length === 1 ? candidates[0] : null;
+  }
+
+  const displayedAttendance = attendanceList.map(item => {
+    const round = faceRoundFor(item.studentName);
+    return { ...item, round, status: round ? 'Có mặt' : item.status };
+  });
+  const attTotalStudents = displayedAttendance.length;
   const selectedClassData = myClasses.find(c => c._id === attSelectedClass);
 
   // ================= HANDLERS LỊCH SỬ ĐIỂM DANH =================
-  const filteredHistory = historyData.filter(item => {
-    const u = usersData.find(u => u.name === item.studentName);
-    const searchString = (item.studentName + (u?.username || "")).toLowerCase();
-    const matchClass = historyFilterClass === "" || item.className === historyFilterClass;
-    const matchStatus = historyFilterStatus === "" || item.status === historyFilterStatus;
-    const matchSearch = historySearch === "" || searchString.includes(historySearch.toLowerCase());
-    let matchDate = true;
-    if (historyStartDate || historyEndDate) {
-      const [d, m, y] = item.date.split('/');
-      const itemTime = new Date(`${y}-${m}-${d}`).setHours(0, 0, 0, 0);
-      if (historyStartDate && historyEndDate) {
-        matchDate = itemTime >= new Date(historyStartDate).setHours(0, 0, 0, 0) && itemTime <= new Date(historyEndDate).setHours(23, 59, 59, 999);
-      } else if (historyStartDate) {
-        matchDate = itemTime >= new Date(historyStartDate).setHours(0, 0, 0, 0);
-      } else if (historyEndDate) {
-        matchDate = itemTime <= new Date(historyEndDate).setHours(23, 59, 59, 999);
-      }
-    }
-    return matchClass && matchStatus && matchSearch && matchDate;
+  const filteredHistory = filterAttendanceHistory(historyData.map(item => ({
+    ...item,
+    studentCode: studentLookup.historyCode(item.studentName, item.studentId, item.storedStudentCode),
+  })), {
+    className: historyFilterClass, status: historyFilterStatus, startDate: historyStartDate,
+    endDate: historyEndDate, search: historySearch,
   });
   const clearHistoryFilters = () => { setHistoryFilterClass(""); setHistoryFilterStatus(""); setHistoryStartDate(""); setHistoryEndDate(""); setHistorySearch(""); };
 
@@ -435,6 +461,11 @@ export default function InstructorDashboard() {
   const histPresent = filteredHistory.filter(x => x.status === 'Có mặt').length;
   const histAbsent = filteredHistory.filter(x => x.status === 'Vắng').length;
   const histLate = filteredHistory.filter(x => x.status === 'Muộn').length;
+  const historyGroups = (field: "className" | "date") => {
+    const counts = new Map<string, number>();
+    for (const row of filteredHistory) if (row[field]) counts.set(row[field], (counts.get(row[field]) || 0) + 1);
+    return [...counts];
+  };
 
   // ================= BUỔI HỌC =================
   const dayMap: { [key: string]: number } = { 'Chủ nhật': 0, 'Thứ 2': 1, 'Thứ 3': 2, 'Thứ 4': 3, 'Thứ 5': 4, 'Thứ 6': 5, 'Thứ 7': 6, 'Thứ bảy': 6 };
@@ -499,17 +530,24 @@ export default function InstructorDashboard() {
       const payload = { ...sessionForm, classId: sessionSelectedClass };
       let url = "/api/sessions", method = "POST";
       if (isSessionEdit && editSessionId) { url = `/api/sessions/${editSessionId}`; method = "PUT"; }
-      const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      if (res.ok) { alert("Thành công!"); setIsSessionModalOpen(false); fetchSessions(); } else alert("Lỗi!");
-    } catch { alert("Lỗi mạng!"); }
+      const res = await authenticatedFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (res.ok) {
+        setActionNotice({ area: "sessions", tone: "success", text: "Đã lưu thông tin buổi học." });
+        setIsSessionModalOpen(false);
+        void fetchSessions();
+      } else {
+        setActionNotice({ area: "sessions", tone: "error", text: "Không thể lưu thông tin buổi học." });
+      }
+    } catch { setActionNotice({ area: "sessions", tone: "error", text: "Mất kết nối khi lưu buổi học." }); }
   };
 
   const deleteSession = async (id: string, isAuto: boolean) => {
     if (isAuto) return alert("Không thể xóa buổi học tự động. Bạn chỉ có thể sửa nó.");
-    if (confirm("Xoá buổi học này?")) { await fetch(`/api/sessions/${id}`, { method: "DELETE" }); fetchSessions(); }
+    if (confirm("Xoá buổi học này?")) { await authenticatedFetch(`/api/sessions/${id}`, { method: "DELETE" }); fetchSessions(); }
   };
 
   const openEditSession = (sess: any) => {
+    setActionNotice(null);
     const [d, m, y] = sess.date.split('/');
     setSessionForm({ classId: sessionSelectedClass, dateInput: `${y}-${m}-${d}`, date: sess.date, dayOfWeek: sess.dayOfWeek, note: sess.note || "-", status: sess.status });
     if (sess.isAuto === false || sess._id) { setIsSessionEdit(true); setEditSessionId(sess._id || sess.id); }
@@ -560,9 +598,9 @@ export default function InstructorDashboard() {
   const getDaysInMonth = (month: number, year: number) => new Date(year, month + 1, 0).getDate();
   const getFirstDayOfMonth = (month: number, year: number) => new Date(year, month, 1).getDay();
   const daysInCurrentMonth = getDaysInMonth(currentMonth, currentYear);
-  const firstDay = getFirstDayOfMonth(currentMonth, currentYear);
+  const firstDay = (getFirstDayOfMonth(currentMonth, currentYear) + 6) % 7;
   const monthNames = ["Tháng 1", "Tháng 2", "Tháng 3", "Tháng 4", "Tháng 5", "Tháng 6", "Tháng 7", "Tháng 8", "Tháng 9", "Tháng 10", "Tháng 11", "Tháng 12"];
-  const dayNames = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+  const dayNames = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
   const handlePrevMonth = () => { if (currentMonth === 0) { setCurrentMonth(11); setCurrentYear(currentYear - 1); } else setCurrentMonth(currentMonth - 1); };
   const handleNextMonth = () => { if (currentMonth === 11) { setCurrentMonth(0); setCurrentYear(currentYear + 1); } else setCurrentMonth(currentMonth + 1); };
@@ -583,678 +621,437 @@ export default function InstructorDashboard() {
   const schedTotalSubjects = uniqueSubjects.length;
   const schedTotalStudents = Array.from(new Set(myClasses.flatMap(c => c.students || []))).length;
 
-  // Tổng lương
-  const totalSalary = salaryHistory.reduce((sum: number, s: any) => sum + (s.salaryEarned || 0), 0);
-  const activeTabLabel =
-    activeTab === 'classes' ? 'Quản lý lớp học' :
-    activeTab === 'assignments' ? 'Bài tập' :
-    activeTab === 'attendance' ? 'Điểm danh' :
-    activeTab === 'history' ? 'Lịch sử điểm danh' :
-    activeTab === 'sessions' ? 'Quản lý buổi học' :
-    activeTab === 'schedule' ? 'Lịch giảng dạy' :
-    activeTab === 'profile' ? 'Thông tin cá nhân' :
-    'Lịch sử lương';
-  const instructorNavItems: { id: string; label: string; icon: SidebarIconName }[] = [
-    { id: 'schedule', label: 'Lịch giảng dạy', icon: 'calendar' },
-    { id: 'classes', label: 'Quản lý lớp học', icon: 'classes' },
-    { id: 'assignments', label: 'Bài tập', icon: 'assignments' },
-    { id: 'attendance', label: 'Điểm danh', icon: 'attendance' },
-    { id: 'history', label: 'Lịch sử điểm danh', icon: 'history' },
-    { id: 'sessions', label: 'Quản lý buổi học', icon: 'sessions' },
-    { id: 'salary', label: 'Lịch sử lương', icon: 'salary' },
-    { id: 'profile', label: 'Thông tin cá nhân', icon: 'profile' },
+if (!user) return <div className={styles.workspace}><LoadingState label="Đang tải không gian giảng viên…" /></div>;
+
+  const todayKey = upcomingDates[0];
+  const byDate = (value: string) => value.split("/").reverse().join("-");
+  const byShift = (shift?: string) => shift?.match(/Ca\s*(\d+)/i)?.[1] ?? "";
+  const agenda = [...allInstructorSessions].sort((a,b) => byDate(a.date).localeCompare(byDate(b.date)) || byShift(a.shift).localeCompare(byShift(b.shift)));
+  const todaySessions = agenda.filter(item => item.date === todayKey);
+  const nextSession = agenda.find(item => {
+    if (byDate(item.date) > byDate(todayKey)) return true;
+    const time = item.shift?.match(/(\d{1,2}):(\d{2})/);
+    const now = new Date();
+    return item.date === todayKey && time && Number(time[1]) * 60 + Number(time[2]) > now.getHours() * 60 + now.getMinutes();
+  });
+  const sessionRate = mergedSessionsForClass.length ? Math.round(sessionAttendedCount / mergedSessionsForClass.length * 100) : 0;
+  const nextClassSession = agenda.find(item => item.classId === sessionSelectedClass && byDate(item.date) >= byDate(todayKey)
+    && !["Đã điểm danh", "completed", "cancelled"].includes(item.status));
+  const classProgress = (classId: string) => {
+    const sessions = agenda.filter(item => item.classId === classId);
+    const recorded = sessions.filter(item => item.status === "Đã điểm danh" || item.status === "completed").length;
+    const next = sessions.find(item => byDate(item.date) >= byDate(todayKey) && !["Đã điểm danh", "completed", "cancelled"].includes(item.status));
+    return { total: sessions.length, recorded, next };
+  };
+  const visibleQr = selectedSession && qrTimeLeft > 0 && qrExpires > new Date().getTime() && selectedRounds?.open !== false ? qrToken : "";
+  const byClass = historyGroups("className").sort((a,b) => b[1] - a[1]);
+  const byDay = historyGroups("date").sort((a,b) => byDate(a[0]).localeCompare(byDate(b[0])));
+  const dailyMaximum = byDay.reduce((max, [, count]) => Math.max(max, count), 1);
+  const degree = (value: number) => histTotal ? value / histTotal * 360 : 0;
+  const attendanceByReference = new Map(historyData.filter(row => (row.classId ? row.classId === attSelectedClass : row.className === selectedClassData?.name) && row.date === attSelectedDate)
+    .map(row => [studentLookup.historyCode(row.studentName, row.studentId, row.storedStudentCode) || row.studentId || row.studentName, row]));
+  const rosterWithRecords = displayedAttendance.map((item, index) => {
+    const identity = studentLookup.rosterEntry(item.studentName);
+    const stored = attendanceByReference.get(identity.code || item.studentName);
+    return { item, index, identity, stored, recordedStatus: item.round ? "Có mặt" : stored?.status };
+  });
+  const rosterVisible = rosterWithRecords.filter(({ identity, recordedStatus }) =>
+    (rosterStatus === "" || (recordedStatus || "unrecorded") === rosterStatus)
+    && [identity.name, identity.code].some(value => value.toLocaleLowerCase("vi-VN").includes(rosterSearch.trim().toLocaleLowerCase("vi-VN"))));
+  const recordedCount = rosterWithRecords.filter(row => row.recordedStatus).length;
+  const classCount = myClasses.filter(cls => cls.status === "Hoạt động").length;
+
+  const classOptions = myClasses.map(cls => <option key={cls._id} value={cls._id}>{cls.name} · {cls.subject}</option>);
+  const feedback = actionNotice && <p className={styles.notice} data-tone={actionNotice.tone} role={actionNotice.tone === "success" ? "status" : "alert"}>{actionNotice.text}</p>;
+  const viewClass = (classId: string) => {
+    const cls = myClasses.find(item => item._id === classId);
+    if (cls) openClassDetail(cls);
+  };
+  const navigate = (tab: string) => {
+    setActiveTab(tab);
+    if (tab === "history") void fetchAttendanceHistory();
+  };
+  const stats = (total: number, present: number, late: number, absent: number, label = "Tổng lượt") => [
+    { label, value: total, icon: "profile" as const },
+    { label: "Có mặt", value: present, icon: "check" as const, tone: "success" as const },
+    { label: "Đi muộn", value: late, icon: "clock" as const, tone: "warning" as const },
+    { label: "Vắng mặt", value: absent, icon: "cross" as const, tone: "error" as const },
   ];
 
-  if (!user) return <div className="p-10 text-center">Đang tải dữ liệu giảng viên...</div>;
-
-  return (
-    <div className="dashboard-theme min-h-screen bg-[#f4f5fb] font-sans text-slate-800">
-
-      {/* SIDEBAR */}
-      <aside className="border-b border-slate-200 bg-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:w-72 lg:border-b-0 lg:border-r">
-        <div className="flex h-20 items-center gap-3 px-5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-violet-50 text-violet-600">
-            <SidebarIcon name="logo" className="h-6 w-6" />
+  return <AcademicLayout className={ui.workspace} activeTab={activeTab} user={user} onLogout={handleLogout} onNavigate={navigate} groups={instructorGroups} role="instructor" dialog={<>
+    {presenting && activeTab === "attendance" && selectedSession && selectedClassData && <QRPresentation token={visibleQr} seconds={qrTimeLeft} open={selectedRounds?.open} className={selectedClassData.name} subject={selectedClassData.subject} date={attSelectedDate} shift={selectedClassData.shift} onClose={closePresentation}
+      onRenew={canRenewQr ? handleGenerateQR : undefined} renewing={creatingQr} error={actionNotice?.area === "attendance" && actionNotice.tone === "error" ? actionNotice.text : undefined} />}
+    {detailId && <AttendanceDetails id={detailId} onClose={() => setDetailId(null)} emerald drawer />}
+    {lessonDetail && <ModalFrame title="Chi tiết buổi học" variant="drawer" onClose={() => setLessonDetail(null)}>
+      <div><header className={ui.modalHead}><h2>{lessonDetail.subject || "Chi tiết buổi học"}</h2><p>{lessonDetail.className}</p></header>
+        <Facts entries={[["Ngày học",lessonDetail.date],["Ca học",lessonDetail.shift],["Phòng",lessonDetail.room],["Trạng thái",lessonDetail.status],["Ghi chú",lessonDetail.note]]} />
+        {lessonDetail.classId && <div className={ui.body}><button className={styles.primary} onClick={() => { handleJumpToAttendance(lessonDetail); setLessonDetail(null); }}>Xem bảng điểm danh</button></div>}
+      </div>
+    </ModalFrame>}
+    {isSessionModalOpen && <ModalFrame title="Thông tin buổi học" variant="drawer" onClose={() => setIsSessionModalOpen(false)}>
+      <div className="max-w-lg">
+        <header className={ui.modalHead}><h2>{isSessionEdit ? "Sửa buổi học" : "Thông tin buổi học"}</h2></header>
+        <form className={ui.form} onSubmit={handleSessionSubmit}>
+          {actionNotice?.area === "sessions" && feedback}
+          <label className={styles.field}>Ngày học<input type="date" lang="vi-VN" required value={sessionForm.dateInput} onChange={handleDateChange} disabled={!isSessionEdit && editSessionId !== null} /></label>
+          {sessionForm.dayOfWeek && <p className={styles.muted}>{sessionForm.dayOfWeek} · {sessionForm.date}</p>}
+          <label className={styles.field}>Ghi chú<textarea rows={3} value={sessionForm.note} onChange={event => setSessionForm({ ...sessionForm, note: event.target.value })} /></label>
+          <label className={styles.field}>Trạng thái điểm danh<select value={sessionForm.status} onChange={event => setSessionForm({ ...sessionForm, status: event.target.value })}>
+            <option>Chưa điểm danh</option><option>Đã điểm danh</option>
+          </select></label>
+          <div className={ui.formActions}><button type="button" className={styles.button} onClick={() => setIsSessionModalOpen(false)}>Hủy</button><button type="submit" className={styles.primary}>Lưu buổi học</button></div>
+        </form>
+      </div>
+    </ModalFrame>}
+    {isClassDetailModalOpen && selectedClassDetail && <ModalFrame title="Chi tiết lớp học" variant="drawer" onClose={() => setIsClassDetailModalOpen(false)}>
+      <div className="max-w-3xl">
+        <header className={ui.modalHead}><h2>{selectedClassDetail.name}</h2><p className={styles.muted}>{selectedClassDetail.subject}</p></header>
+        <Facts entries={[
+          ["Chuyên ngành", selectedClassDetail.major], ["Giảng viên", selectedClassDetail.instructor], ["Phòng học", selectedClassDetail.room],
+          ["Ca học", selectedClassDetail.shift], ["Ngày học", selectedClassDetail.scheduleDays?.join(", ") || selectedClassDetail.days],
+          ["Ngày bắt đầu", formatDate(selectedClassDetail.startDate)], ["Tổng buổi", selectedClassDetail.totalSessions ?? "—"],
+          ["Sĩ số", selectedClassDetail.students?.length || 0], ["Sức chứa", selectedClassDetail.maxStudents], ["Trạng thái", selectedClassDetail.status],
+          ["Ngày tạo", formatDate(selectedClassDetail.createdAt)], ["Cập nhật", formatDate(selectedClassDetail.updatedAt)],
+        ]} />
+        <div className={ui.body}><h3>Mô tả</h3><p className={styles.muted}>{selectedClassDetail.description || "Chưa có mô tả."}</p></div>
+        <div className={ui.body}>
+          <div className={ui.detailHeader}><h3>Danh sách sinh viên ({classRoster.length})</h3>
+            <ExcelExportButton empty={!classRoster.length} emptyMessage="Lớp chưa có sinh viên để xuất" onExport={() => exportClassRoster(selectedClassDetail.name, classRoster)} />
           </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-black uppercase text-violet-500">Không gian giảng dạy</p>
-            <div className="truncate text-lg font-black leading-tight text-slate-800">Teacher LMS</div>
-          </div>
+          <ol className={ui.classRoster}>{classRoster.map((student,index) => <li key={index}>
+            <strong>{index + 1}. {student.name}</strong> {student.code && <Badge>{student.code}</Badge>}
+            {student.email && <p className={styles.muted}>{student.email}</p>}
+          </li>)}</ol>
         </div>
+      </div>
+    </ModalFrame>}
+  </>}>
+    {actionNotice?.area === activeTab && !isSessionModalOpen && feedback}
+    {activeTab !== "profile" && activeTab !== "assignments" && (workspaceLoad.pending
+      ? <LoadingState label="Đang tải lớp học, buổi học và điểm danh…" />
+      : workspaceLoad.failed.length > 0 && <div className={styles.notice} data-tone="error">
+        <p role="alert">Không tải được {workspaceLoad.failed.join(", ")}. Số liệu có thể chưa đầy đủ.</p>
+        <button type="button" className={styles.button} onClick={() => { setWorkspaceLoad({ pending: true, failed: [] }); void loadWorkspace(user.name); }}>Tải lại dữ liệu</button>
+      </div>)}
 
-        <nav className="grid gap-2 px-4 pb-4 sm:grid-cols-2 lg:block lg:space-y-2 lg:overflow-y-auto lg:pb-0">
-          {instructorNavItems.map((item) => (
-            <SidebarItem
-              key={item.id}
-              icon={item.icon}
-              label={item.label}
-              active={activeTab === item.id}
-              onClick={() => setActiveTab(item.id)}
-            />
-          ))}
-        </nav>
-
-        <div className="hidden border-t border-slate-100 p-4 lg:block">
-          <button onClick={handleLogout} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-extrabold text-slate-500 transition hover:bg-rose-50 hover:text-rose-600">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-500">
-              <SidebarIcon name="logout" className="h-4 w-4" />
-            </span>
-            Đăng xuất
-          </button>
+    {activeTab === "schedule" && !workspaceLoad.pending && <>
+      <section className={styles.welcome + " " + ui.banner}>
+        <div><p><Icon name="calendar" size={17} />{todayKey}</p><h2>Chào {user.name}</h2>
+          <p>{todaySessions.length ? "Hôm nay có " + todaySessions.length + " buổi giảng dạy." : "Hôm nay không có buổi giảng dạy."}</p>
+          {nextSession && <p>Tiếp theo: {nextSession.subject} · {nextSession.date} · {extractCaFromShift(nextSession.shift)}</p>}
         </div>
-      </aside>
-
-      {/* MAIN CONTENT */}
-      <main className="lg:ml-72">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-[#f4f5fb]/95 px-4 py-4 backdrop-blur md:px-8">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-            <div>
-              <p className="text-sm font-bold text-slate-500">
-                Giảng viên <span className="mx-1 text-slate-300">/</span> <span className="text-slate-800">{activeTabLabel}</span>
-              </p>
-              <h1 className="mt-1 text-xl font-black leading-tight text-slate-800">{activeTabLabel}</h1>
+        <button type="button" className={styles.lightAction} onClick={() => navigate("attendance")}><Icon name="qr" size={18} />Đến trang điểm danh</button>
+      </section>
+      <StatCards items={[
+        { label: "Lớp đang dạy", value: schedTotalClasses, icon: "classes" },
+        { label: "Tổng số buổi học", value: schedTotalSessions, icon: "calendar" },
+        { label: "Môn học", value: schedTotalSubjects, icon: "book" },
+        { label: "Sinh viên", value: schedTotalStudents, icon: "profile" },
+      ]} />
+      <div className={ui.scheduleGrid}>
+        <SectionCard title={scheduleViewMode === "calendar" ? monthNames[currentMonth] + " · " + currentYear : "Danh sách buổi giảng"}
+          action={<div className={styles.inlineActions}>
+            {scheduleViewMode === "calendar" && <>
+              <button type="button" className={styles.button} aria-label="Tháng trước" onClick={handlePrevMonth}><Icon name="left" size={18} /></button>
+              <button type="button" className={styles.button} onClick={handleToday}>Hôm nay</button>
+              <button type="button" className={styles.button} aria-label="Tháng sau" onClick={handleNextMonth}><Icon name="right" size={18} /></button>
+            </>}
+            <div className={styles.tabs} role="group" aria-label="Chế độ xem lịch">
+              <button type="button" aria-pressed={scheduleViewMode === "calendar"} onClick={() => setScheduleViewMode("calendar")}><Icon name="calendar" size={17} />Lịch</button>
+              <button type="button" aria-pressed={scheduleViewMode === "list"} onClick={() => setScheduleViewMode("list")}><Icon name="history" size={17} />Danh sách</button>
             </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <ThemeToggle />
-            <span className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-600 shadow-sm">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-50 text-violet-600">👨‍🏫</span>
-              <span className="max-w-[220px] truncate">{user.email || user.name}</span>
-            </span>
-            <button onClick={handleLogout} className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-extrabold text-rose-500 transition hover:bg-rose-50">Đăng xuất</button>
-          </div>
-          </div>
-        </header>
-
-        <div className="min-h-[calc(100vh-81px)] bg-[#f4f5fb] px-4 py-5 md:px-8 md:py-6">
-
-          {/* CHỈ HIỆN CÁI HỘP TRẮNG NÀY KHI KHÔNG PHẢI LÀ TAB PROFILE */}
-          {activeTab !== 'profile' && activeTab !== 'assignments' && (
-            <div className="rounded-2xl border border-slate-200 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)] overflow-hidden flex flex-col h-full">
-              
-              {/* TAB 1: QUẢN LÝ LỚP HỌC */}
-              {activeTab === 'classes' && (
-                <div className="flex flex-col h-full">
-                  <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2"><span className="text-violet-600">📅</span> Quản lý lớp học của tôi</h2>
-                    <div className="text-sm text-gray-500 font-semibold">Tổng số lớp: <span className="text-gray-900">{myClasses.length}</span></div>
-                  </div>
-                  <div className="p-4 bg-gray-50/50 border-b border-gray-100 flex flex-col md:flex-row gap-4 items-center">
-                    <div className="relative w-full md:w-1/3"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs">🔍</span><input type="text" placeholder="Tìm kiếm tên lớp, phòng..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-8 pr-3 py-2 border border-gray-300 rounded-md text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 bg-white" /></div>
-                    <select value={shiftFilter} onChange={(e) => setShiftFilter(e.target.value)} className="w-full md:w-1/4 border border-gray-300 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-600 bg-white"><option value="">Chọn ca học</option><option value="Ca 1 (07:15-09:15)">Ca 1</option><option value="Ca 2 (09:20-11:20)">Ca 2</option><option value="Ca 3 (12:00-14:00)">Ca 3</option><option value="Ca 4 (14:10-16:10)">Ca 4</option><option value="Ca 5 (16:20-18:20)">Ca 5</option><option value="Ca 6 (18:30-20:30)">Ca 6</option></select>
-                    {(searchQuery || shiftFilter) && (<button onClick={handleClearClassFilters} className="text-sm font-semibold text-red-500 hover:underline whitespace-nowrap">Xóa bộ lọc</button>)}
-                  </div>
-                  <div className="overflow-x-auto flex-1 min-h-[400px]">
-                    <table className="w-full text-left text-sm text-gray-700 whitespace-nowrap">
-                      <thead className="text-xs text-gray-500 font-bold border-b border-gray-200 bg-gray-50">
-                        <tr><th className="px-6 py-4 font-semibold">Tên lớp ↕</th><th className="px-6 py-4 font-semibold">Môn học</th><th className="px-6 py-4 font-semibold">Chuyên ngành</th><th className="px-6 py-4 font-semibold">Ca học</th><th className="px-6 py-4 font-semibold">Ngày học</th><th className="px-6 py-4 font-semibold">Phòng học</th><th className="px-6 py-4 font-semibold">Sĩ số</th><th className="px-6 py-4 font-semibold">Ngày bắt đầu ↕</th><th className="px-6 py-4 font-semibold text-center">Hành động</th></tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                        {displayedClasses.map((cls) => (
-                          <tr key={cls._id} className="hover:bg-gray-50/50 transition-colors">
-                            <td className="px-6 py-4 font-bold text-gray-900">{cls.name}</td>
-                            <td className="px-6 py-4"><span className="px-2 py-1 bg-blue-50 text-blue-600 border border-blue-100 rounded text-xs font-semibold">{cls.subject}</span></td>
-                            <td className="px-6 py-4"><span className="px-2 py-1 bg-green-50 text-green-600 border border-green-100 rounded text-xs font-semibold">{cls.major}</span></td>
-                            <td className="px-6 py-4 text-gray-500"><span className="px-2 py-1 bg-yellow-50 text-yellow-600 border border-yellow-100 rounded text-xs font-semibold">{cls.shift || '-'}</span></td>
-                            <td className="px-6 py-4 text-violet-600 font-semibold">{cls.scheduleDays?.join(', ') || cls.days || '-'}</td>
-                            <td className="px-6 py-4 font-medium text-pink-600 bg-pink-50 border border-pink-100 px-2 py-1 rounded text-xs w-fit inline-block">{cls.room || '-'}</td>
-                            <td className="px-6 py-4 text-gray-600 font-semibold">👤 {cls.students?.length || 0}/{cls.maxStudents || 0}</td>
-                            <td className="px-6 py-4">{cls.startDate || '-'}</td>
-                            <td className="px-6 py-4 flex justify-center text-sm"><button onClick={() => openClassDetail(cls)} className="text-white bg-violet-600 px-3 py-1.5 rounded hover:bg-violet-700 font-semibold transition-colors flex items-center gap-1 shadow-sm">👁️ Chi tiết</button></td>
-                          </tr>
-                        ))}
-                        {displayedClasses.length === 0 && <tr><td colSpan={9} className="text-center py-20 text-gray-400">Không tìm thấy lớp học nào.</td></tr>}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: ĐIỂM DANH */}
-              {activeTab === 'attendance' && (
-                <div className="flex flex-col h-full">
-                  <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-white shrink-0">
-                    <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><span>📋</span> Điểm danh lớp học</h2>
-                    <button onClick={() => setActiveTab('history')} className="text-sm font-semibold text-gray-500 hover:text-violet-600 flex items-center gap-1">🕒 Xem lịch sử</button>
-                  </div>
-
-                  <div className="p-4 bg-gray-50 border-b border-gray-100 shrink-0">
-                    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-3">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Lớp học</label>
-                          <select value={attSelectedClass} onChange={(e) => handleSelectClassForAttendance(e.target.value)} className="w-full border border-gray-300 rounded-md px-3 py-2 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-700 bg-white shadow-sm text-sm">
-                            <option value="">Chọn lớp học...</option>
-                            {myClasses.map(cls => (<option key={cls._id} value={cls._id}>{cls.name} - {cls.subject}</option>))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wide">Buổi học / Ngày</label>
-                          <div className="flex items-center gap-2">
-                            <select value={attSelectedDate} onChange={(e) => setAttSelectedDate(e.target.value)} className="w-full border border-gray-300 rounded-md px-3 py-2 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-700 bg-white shadow-sm text-sm">
-                              <option value="">Chọn buổi học/Ngày...</option>
-                              {upcomingDates.map((dateStr) => (<option key={dateStr} value={dateStr}>{dateStr}</option>))}
-                            </select>
-                            <button className="h-9 w-9 border border-gray-300 rounded-md bg-white hover:bg-gray-50 text-gray-500 shadow-sm shrink-0">↻</button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="bg-violet-50 border border-violet-200 rounded-lg px-3 py-2 flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-violet-800 flex items-center gap-2 text-sm"><span>📱</span> QR điểm danh</h3>
-                          <p className="text-xs text-violet-600 mt-0.5">Hiệu lực 60 giây</p>
-                        </div>
-                        {!qrToken ? (
-                          <button
-                            onClick={handleGenerateQR}
-                            className="bg-violet-600 hover:bg-violet-700 text-white font-bold py-2 px-3 rounded-md transition-colors shadow-sm text-xs whitespace-nowrap"
-                          >
-                            Tạo QR
-                          </button>
-                        ) : (
-                          <div className="flex items-center gap-3">
-                            <div className="p-1.5 border border-violet-500 rounded-md bg-white">
-                              <QRCodeSVG value={qrToken} size={qrSize} />
-                            </div>
-                            <div className="w-24">
-                              <div className="text-xs font-bold text-red-500 mb-1">{qrTimeLeft}s</div>
-                              <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                                <div className="h-full bg-violet-500 transition-all duration-1000" style={{ width: `${(qrTimeLeft / 60) * 100}%` }} />
-                              </div>
-                              <div className="flex items-center gap-1 mt-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setQrSize(size => Math.max(56, size - 24))}
-                                  className="h-7 w-7 rounded border border-violet-200 bg-white text-violet-700 font-bold hover:bg-violet-50"
-                                  title="Thu nhỏ QR"
-                                >
-                                  −
-                                </button>
-                                <span className="flex-1 text-center text-[11px] font-bold text-violet-700">{qrSize}px</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setQrSize(size => Math.min(180, size + 24))}
-                                  className="h-7 w-7 rounded border border-violet-200 bg-white text-violet-700 font-bold hover:bg-violet-50"
-                                  title="Phóng to QR"
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {attSelectedClass && attSelectedDate ? (
-                    <div className="p-4 flex-1 min-h-0 flex flex-col">
-                      <div className="flex flex-col xl:flex-row justify-between gap-3 mb-3 bg-white p-3 rounded-lg border border-gray-200 shadow-sm shrink-0">
-                        <div className="min-w-0">
-                          <div className="font-bold text-gray-800 text-base truncate">{selectedClassData?.name} - {selectedClassData?.subject}</div>
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 mt-1">
-                            <span>Ngày: <b className="text-gray-700">{attSelectedDate}</b></span>
-                            <span>Phòng: <b className="text-gray-700">{selectedClassData?.room || '-'}</b></span>
-                            <span>Ca: <b className="text-gray-700">{selectedClassData?.shift || '-'}</b></span>
-                            <span>Sĩ số: <b className="text-gray-700">{selectedClassData?.students?.length || 0}/{selectedClassData?.maxStudents || 0}</b></span>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                          <span className="px-2.5 py-1 rounded bg-gray-100 text-gray-700">Tổng {attTotalStudents}</span>
-                          <span className="px-2.5 py-1 rounded bg-green-100 text-green-700">Có mặt {attPresentCount}</span>
-                          <span className="px-2.5 py-1 rounded bg-yellow-100 text-yellow-700">Muộn {attLateCount}</span>
-                          <span className="px-2.5 py-1 rounded bg-red-100 text-red-600">Vắng {attAbsentCount}</span>
-                        </div>
-                      </div>
-                      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-3 gap-3 shrink-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-gray-500 uppercase tracking-wide">Hàng loạt:</span>
-                          <button onClick={() => handleBulkAttendance('Có mặt')} className="bg-green-100 hover:bg-green-200 text-green-700 px-3 py-1.5 rounded text-xs font-bold transition-colors">Tất cả có mặt</button>
-                          <button onClick={() => handleBulkAttendance('Vắng')} className="bg-red-100 text-red-700 hover:bg-red-200 px-3 py-1.5 rounded text-xs font-bold transition-colors">Tất cả vắng</button>
-                          <button onClick={() => handleBulkAttendance('Muộn')} className="bg-yellow-100 text-yellow-700 hover:bg-yellow-200 px-3 py-1.5 rounded text-xs font-bold transition-colors">Tất cả muộn</button>
-                        </div>
-                        <button onClick={handleSaveAttendance} className="bg-violet-600 hover:bg-violet-700 text-white px-5 py-2 rounded-md font-bold transition-colors shadow-sm flex items-center gap-2 text-sm">💾 Lưu điểm danh</button>
-                      </div>
-                      <div className="border border-gray-200 rounded-lg overflow-auto flex-1 min-h-0 bg-white">
-                        <table className="w-full text-left text-sm text-gray-700 whitespace-nowrap">
-                          <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 sticky top-0 z-10">
-                            <tr><th className="px-4 py-3 font-bold w-14 text-center">STT</th><th className="px-4 py-3 font-bold">Sinh viên</th><th className="px-4 py-3 font-bold text-center w-48">Trạng thái</th><th className="px-4 py-3 font-bold min-w-[260px]">Ghi chú</th></tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-100">
-                            {attendanceList.length === 0 ? (
-                              <tr><td colSpan={4} className="text-center py-10 text-gray-500">Lớp này chưa có sinh viên nào.</td></tr>
-                            ) : (
-                              attendanceList.map((item, index) => {
-                                const isPresent = item.status === 'Có mặt'; const isAbsent = item.status === 'Vắng';
-                                return (
-                                  <tr key={index} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="px-4 py-2.5 text-center font-medium text-gray-500">{index + 1}</td>
-                                    <td className="px-4 py-2.5"><div className="font-bold text-gray-800">{item.studentName}</div><span className={`inline-block px-2 py-0.5 rounded text-[11px] font-bold mt-1 ${isPresent ? 'bg-green-100 text-green-700' : isAbsent ? 'bg-red-100 text-red-600' : 'bg-yellow-100 text-yellow-700'}`}>{item.status}</span></td>
-                                    <td className="px-4 py-2.5 text-center">
-                                      <div className="relative inline-block w-full max-w-[150px] text-left">
-                                        <select value={item.status} onChange={(e) => handleStatusChange(index, e.target.value)} className={`appearance-none w-full bg-white border ${isPresent ? 'border-green-300 text-green-600 focus:ring-green-100' : isAbsent ? 'border-red-300 text-red-500 focus:ring-red-100' : 'border-yellow-300 text-yellow-600 focus:ring-yellow-100'} px-3 py-1.5 pr-8 rounded font-bold outline-none cursor-pointer text-sm focus:ring-4 transition-all shadow-sm`}><option value="Có mặt">✅ Có mặt</option><option value="Vắng">❌ Vắng</option><option value="Muộn">Muộn</option></select>
-                                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500"><svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z" /></svg></div>
-                                      </div>
-                                    </td>
-                                    <td className="px-4 py-2.5"><input type="text" placeholder="Ghi chú..." value={item.note} onChange={(e) => handleNoteChange(index, e.target.value)} className="w-full border border-gray-200 rounded px-3 py-1.5 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-sm bg-transparent" /></td>
-                                  </tr>
-                                )
-                              })
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center py-16 text-gray-400 bg-gray-50/30 m-4 rounded-lg border border-dashed border-gray-300"><span className="text-5xl mb-3">👆</span><p className="font-semibold text-gray-500 text-lg">Vui lòng chọn Lớp học và Buổi học ở trên</p><p className="text-sm">để bắt đầu điểm danh sinh viên.</p></div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 3: LỊCH SỬ ĐIỂM DANH */}
-              {activeTab === 'history' && (
-                <div className="flex flex-col h-full">
-                  <div className="p-4 flex justify-between items-center bg-white border-b border-gray-100 shrink-0">
-                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2"><span className="text-gray-400 text-xl">🕒</span> Lịch sử điểm danh</h2>
-                    <div className="flex items-center gap-3">
-                      <button onClick={() => setActiveTab('attendance')} className="px-3 py-2 border border-gray-200 text-gray-600 rounded-md text-sm font-semibold hover:bg-gray-50 transition-colors flex items-center gap-2 shadow-sm">← Điểm danh</button>
-                      <button className="px-3 py-2 bg-white border border-gray-200 text-gray-600 rounded-md text-sm font-semibold hover:bg-gray-50 transition-colors flex items-center gap-2 shadow-sm">📥 Excel</button>
-                    </div>
-                  </div>
-                  <div className="p-4 flex-1 min-h-0 flex flex-col gap-3">
-                    <div className="bg-white p-3 rounded-lg shadow-sm border border-gray-100 shrink-0">
-                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-                        <div className="lg:col-span-3"><label className="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Lớp học</label><select value={historyFilterClass} onChange={(e) => setHistoryFilterClass(e.target.value)} className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-700 bg-white"><option value="">Tất cả lớp học</option>{myClasses.map(cls => <option key={cls._id} value={cls.name}>{cls.name}</option>)}</select></div>
-                        <div className="lg:col-span-2"><label className="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Trạng thái</label><select value={historyFilterStatus} onChange={(e) => setHistoryFilterStatus(e.target.value)} className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-700 bg-white"><option value="">Tất cả</option><option value="Có mặt">Có mặt</option><option value="Vắng">Vắng</option><option value="Muộn">Muộn</option></select></div>
-                        <div className="lg:col-span-3">
-                          <label className="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Thời gian</label>
-                          <div className="flex items-center gap-2">
-                            <input type="date" value={historyStartDate} onChange={(e) => setHistoryStartDate(e.target.value)} className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-600 bg-white" title="Từ ngày" />
-                            <input type="date" value={historyEndDate} onChange={(e) => setHistoryEndDate(e.target.value)} className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-600 bg-white" title="Đến ngày" />
-                          </div>
-                        </div>
-                        <div className="lg:col-span-3">
-                          <label className="block text-[11px] font-bold text-gray-500 mb-1 uppercase tracking-wide">Tìm kiếm</label>
-                          <div className="relative">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><span className="text-gray-400 text-sm">🔍</span></div>
-                            <input type="text" placeholder="Tên sinh viên, mã SV..." value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} className="w-full pl-9 pr-3 py-2 border border-gray-200 rounded-md text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 bg-white text-gray-700" />
-                          </div>
-                        </div>
-                        <button onClick={clearHistoryFilters} className="lg:col-span-1 border border-red-200 text-red-500 hover:bg-red-50 rounded-md h-9 text-xs font-bold transition-colors">Xóa</button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 shrink-0">
-                      <div className="bg-white px-3 py-2 rounded-lg shadow-sm border border-gray-100 flex items-center justify-between"><span className="text-xs font-bold text-gray-500">Tổng</span><span className="text-xl font-extrabold text-violet-600">{histTotal}</span></div>
-                      <div className="bg-white px-3 py-2 rounded-lg shadow-sm border border-gray-100 flex items-center justify-between"><span className="text-xs font-bold text-gray-500">Có mặt</span><span className="text-xl font-extrabold text-green-500">✅ {histPresent}</span></div>
-                      <div className="bg-white px-3 py-2 rounded-lg shadow-sm border border-gray-100 flex items-center justify-between"><span className="text-xs font-bold text-gray-500">Muộn</span><span className="text-xl font-extrabold text-yellow-500">🕒 {histLate}</span></div>
-                      <div className="bg-white px-3 py-2 rounded-lg shadow-sm border border-gray-100 flex items-center justify-between"><span className="text-xs font-bold text-gray-500">Vắng</span><span className="text-xl font-extrabold text-red-500">❌ {histAbsent}</span></div>
-                    </div>
-
-                    <div className="rounded-2xl border border-slate-200 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)] overflow-hidden flex-1 min-h-0">
-                      <div className="overflow-auto h-full">
-                        <table className="w-full text-left text-sm text-gray-700 whitespace-nowrap">
-                          <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 text-xs sticky top-0 z-10">
-                            <tr><th className="px-4 py-3 font-bold text-center w-14 uppercase tracking-wider">STT</th><th className="px-4 py-3 font-bold uppercase tracking-wider">Sinh viên</th><th className="px-4 py-3 font-bold uppercase tracking-wider">Lớp học</th><th className="px-4 py-3 font-bold text-center uppercase tracking-wider">Ngày học</th><th className="px-4 py-3 font-bold text-center uppercase tracking-wider">Trạng thái</th><th className="px-4 py-3 font-bold uppercase tracking-wider min-w-[180px]">Ghi chú</th><th className="px-4 py-3 font-bold text-center uppercase tracking-wider">Thời gian</th></tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-100">
-                            {filteredHistory.length === 0 ? (
-                              <tr><td colSpan={7} className="text-center py-16 text-gray-400 font-medium">Chưa có dữ liệu điểm danh nào.</td></tr>
-                            ) : (
-                              filteredHistory.map((item, index) => {
-                                const isPresent = item.status === 'Có mặt'; const isAbsent = item.status === 'Vắng';
-                                const userInfo = usersData.find(u => u.name === item.studentName);
-                                return (
-                                  <tr key={item.id} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="px-4 py-2.5 text-center font-medium text-gray-500">{index + 1}</td>
-                                    <td className="px-4 py-2.5"><div className="font-bold text-gray-800">{item.studentName}</div><div className="text-xs text-gray-400 mt-0.5">{userInfo?.username || "N/A"}</div></td>
-                                    <td className="px-4 py-2.5"><div className="font-bold text-gray-800">{item.className}</div><div className="text-xs text-gray-400 mt-0.5">{item.subjectName}</div></td>
-                                    <td className="px-4 py-2.5 text-center font-medium text-gray-600">{item.date}</td>
-                                    <td className="px-4 py-2.5 text-center"><span className={`inline-block px-2.5 py-1 rounded text-xs font-bold border ${isPresent ? 'bg-green-50 border-green-100 text-green-500' : isAbsent ? 'bg-red-50 border-red-100 text-red-500' : 'bg-yellow-50 border-yellow-100 text-yellow-600'}`}>{item.status}</span></td>
-                                    <td className="px-4 py-2.5 text-gray-500">{item.note}</td>
-                                    <td className="px-4 py-2.5 text-center"><div className="text-gray-700">{item.timestamp.split(' ')[0]}</div><div className="text-xs text-gray-400 mt-0.5">{item.timestamp.split(' ')[1]}</div></td>
-                                  </tr>
-                                )
-                              })
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 4: QUẢN LÝ BUỔI HỌC */}
-              {activeTab === 'sessions' && (
-                <div className="flex flex-col h-full">
-                  <div className="p-6 flex justify-between items-center border-b border-gray-100 bg-white">
-                    <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><span className="text-violet-600 text-2xl">📅</span> Quản lý buổi học</h2>
-                  </div>
-                  <div className="p-6 bg-gray-50 border-b border-gray-100">
-                    <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide">Lớp học:</label>
-                    <select value={sessionSelectedClass} onChange={(e) => setSessionSelectedClass(e.target.value)} className="w-full md:w-1/2 border border-gray-300 rounded-md px-4 py-2.5 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-700 bg-white shadow-sm">
-                      <option value="">Chọn lớp học...</option>{myClasses.map(c => <option key={c._id} value={c._id}>{c.name} - {c.subject}</option>)}
-                    </select>
-                  </div>
-                  {sessionSelectedClass && selectedSessionClassData ? (
-                    <div className="p-6 flex-1 overflow-y-auto">
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)] overflow-hidden">
-                        <div className="bg-gray-50/70 p-5 border-b border-gray-200 flex flex-col md:flex-row justify-between items-center gap-4">
-                          <div>
-                            <div className="font-bold text-gray-800 text-lg mb-1">{selectedSessionClassData.name} - {selectedSessionClassData.subject}</div>
-                            <div className="text-sm text-gray-500">Giảng viên: <span className="font-medium text-gray-700">{selectedSessionClassData.instructor}</span></div>
-                          </div>
-                          <div className="flex gap-8 text-center bg-white px-6 py-3 rounded-lg border border-gray-200 shadow-sm">
-                            <div><div className="text-2xl font-extrabold text-gray-800">{mergedSessionsForClass.length}</div><div className="text-xs text-gray-500 uppercase font-semibold mt-1">Tổng buổi học</div></div>
-                            <div className="w-px bg-gray-200"></div>
-                            <div><div className="text-2xl font-extrabold text-green-500">{sessionAttendedCount}</div><div className="text-xs text-green-600 uppercase font-semibold mt-1">Đã học</div></div>
-                            <div className="w-px bg-gray-200"></div>
-                            <div><div className="text-2xl font-extrabold text-violet-600">{sessionUpcomingCount}</div><div className="text-xs text-violet-600 uppercase font-semibold mt-1">Sắp tới</div></div>
-                          </div>
-                        </div>
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm text-gray-700 whitespace-nowrap">
-                            <thead className="bg-white border-b border-gray-200 text-gray-500 text-xs">
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                              {mergedSessionsForClass.length === 0 ? (
-                                <tr><td colSpan={5} className="text-center py-12 text-gray-400 font-medium">Lớp học này chưa được cấu hình ngày bắt đầu hoặc lịch học.</td></tr>
-                              ) : (
-                                mergedSessionsForClass.map((sess, index) => (
-                                  <tr key={sess.id} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="px-6 py-4 text-center font-medium text-gray-500">{index + 1}</td>
-                                    <td className="px-6 py-4"><div className="font-bold text-gray-800">{sess.date}</div><div className="text-xs text-gray-400 mt-0.5 capitalize">{sess.dayOfWeek}</div></td>
-                                    <td className="px-6 py-4 text-gray-500">{sess.note || '-'}</td>
-                                    <td className="px-6 py-4 text-center"><span className={`inline-block px-3 py-1.5 rounded text-xs font-bold border ${sess.status === 'Đã điểm danh' ? 'bg-white border-green-400 text-green-600' : 'bg-gray-50 border-gray-300 text-gray-500'}`}>{sess.status}</span></td>
-                                    <td className="px-6 py-4 flex justify-center items-center gap-4 text-lg">
-                                      <button onClick={() => { const cls = myClasses.find(c => c._id === sess.classId || c._id === sessionSelectedClass); if (cls) openClassDetail(cls); }} className="text-gray-400 hover:text-gray-600 transition-colors" title="Xem chi tiết lớp học">👁️</button>
-                                      <button onClick={() => openEditSession(sess)} className="text-gray-400 hover:text-violet-600 transition-colors" title="Sửa ghi chú/trạng thái">✏️</button>
-                                      {!sess.isAuto && (<button onClick={() => deleteSession(sess.id, sess.isAuto)} className="text-gray-400 hover:text-red-500 transition-colors" title="Xóa buổi bổ sung">🗑️</button>)}
-                                    </td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center py-24 text-gray-400 bg-white"><span className="text-5xl mb-4">👆</span><p className="font-semibold text-gray-500 text-lg">Vui lòng chọn Lớp học ở trên</p><p className="text-sm mt-1">để xem danh sách buổi học của lớp.</p></div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 5: LỊCH GIẢNG DẠY */}
-              {activeTab === 'schedule' && (
-                <div className="flex flex-col h-full">
-                  <div className="p-6 bg-gradient-to-r from-violet-600 to-indigo-500 flex justify-between items-center text-white">
-                    <h2 className="text-lg font-bold flex items-center gap-2"><span className="text-2xl">📆</span> Lịch giảng dạy</h2>
-                    <div className="flex bg-white/20 p-1 rounded-lg">
-                      <button onClick={() => setScheduleViewMode('calendar')} className={`px-4 py-1.5 text-sm font-semibold rounded-md transition-colors flex items-center gap-2 ${scheduleViewMode === 'calendar' ? 'bg-white text-violet-600 shadow-sm' : 'text-white hover:bg-white/10'}`}>📅 Lịch</button>
-                      <button onClick={() => setScheduleViewMode('list')} className={`px-4 py-1.5 text-sm font-semibold rounded-md transition-colors flex items-center gap-2 ${scheduleViewMode === 'list' ? 'bg-white text-violet-600 shadow-sm' : 'text-white hover:bg-white/10'}`}>🗂️ Danh sách</button>
-                    </div>
-                  </div>
-                  <div className="bg-gray-50 p-4 border-b border-gray-200 grid grid-cols-2 md:grid-cols-4 gap-4 divide-x divide-gray-200">
-                    <div className="text-center px-4"><div className="text-2xl font-extrabold text-violet-600 flex items-center justify-center gap-2">📚 {schedTotalClasses}</div><div className="text-xs text-gray-500 uppercase font-bold mt-1">Lớp Đang Dạy</div></div>
-                    <div className="text-center px-4"><div className="text-2xl font-extrabold text-green-500 flex items-center justify-center gap-2">🕒 {schedTotalSessions}</div><div className="text-xs text-gray-500 uppercase font-bold mt-1">Tổng Số Buổi</div></div>
-                    <div className="text-center px-4"><div className="text-2xl font-extrabold text-purple-500 flex items-center justify-center gap-2">📝 {schedTotalSubjects}</div><div className="text-xs text-gray-500 uppercase font-bold mt-1">Môn Học</div></div>
-                    <div className="text-center px-4"><div className="text-2xl font-extrabold text-orange-500 flex items-center justify-center gap-2">👤 {schedTotalStudents}</div><div className="text-xs text-gray-500 uppercase font-bold mt-1">Sinh Viên</div></div>
-                  </div>
-                  <div className="p-6 overflow-y-auto flex-1 bg-white">
-                    <div className="mb-6 flex flex-col md:flex-row justify-between items-end gap-4">
-                      <div className="flex gap-4 w-full md:w-auto">
-                        <div>
-                          <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">Khoảng thời gian:</label>
-                          <div className="flex items-center gap-2">
-                            <input type="date" value={scheduleStartDate} onChange={(e) => setScheduleStartDate(e.target.value)} className="w-40 border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-600 bg-white" />
-                            <span className="text-gray-400">→</span>
-                            <input type="date" value={scheduleEndDate} onChange={(e) => setScheduleEndDate(e.target.value)} className="w-40 border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-600 bg-white" />
-                          </div>
-                        </div>
-                        <div className="w-64">
-                          <label className="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">Môn học:</label>
-                          <select value={scheduleSubject} onChange={(e) => setScheduleSubject(e.target.value)} className="w-full border border-gray-200 rounded-md px-3 py-2 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-700 bg-white">
-                            <option value="">Tất cả môn học</option>
-                            {uniqueSubjects.map((sub, idx) => <option key={idx} value={sub as string}>{sub as string}</option>)}
-                          </select>
-                        </div>
-                      </div>
-                      <button onClick={clearScheduleFilters} className="text-sm font-bold text-red-500 hover:text-red-700 transition-colors h-10 px-4 border border-transparent hover:border-red-100 rounded-md">Xóa bộ lọc</button>
-                    </div>
-                    {scheduleViewMode === 'calendar' ? (
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)] overflow-hidden">
-                        <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50/50">
-                          <div className="flex items-center gap-4 text-sm font-semibold">
-                            <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-green-400 inline-block"></span> Ca Sáng (1-2)</div>
-                            <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-blue-400 inline-block"></span> Ca Chiều (3-4)</div>
-                            <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full bg-purple-400 inline-block"></span> Ca Tối (5-6)</div>
-                          </div>
-                          <div className="flex items-center gap-4">
-                            <button onClick={handleToday} className="px-4 py-1.5 text-sm font-bold text-gray-600 border border-gray-300 rounded hover:bg-gray-100 transition-colors">Hôm nay</button>
-                            <div className="flex items-center gap-2 border border-gray-300 rounded overflow-hidden">
-                              <button onClick={handlePrevMonth} className="px-3 py-1.5 hover:bg-gray-100 font-bold text-gray-600 transition-colors">&lt;</button>
-                              <span className="px-4 py-1.5 font-bold text-violet-600 bg-white min-w-[120px] text-center border-x border-gray-300">{monthNames[currentMonth]} {currentYear}</span>
-                              <button onClick={handleNextMonth} className="px-3 py-1.5 hover:bg-gray-100 font-bold text-gray-600 transition-colors">&gt;</button>
-                            </div>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-7 bg-gray-200 gap-px border-b border-gray-200">
-                          {dayNames.map(day => (<div key={day} className="bg-white py-3 text-center text-xs font-extrabold text-gray-500 uppercase tracking-wider">{day}</div>))}
-                          {Array.from({ length: firstDay }).map((_, idx) => (<div key={`empty-${idx}`} className="bg-gray-50 min-h-[120px]"></div>))}
-                          {Array.from({ length: daysInCurrentMonth }).map((_, idx) => {
-                            const dayNum = idx + 1;
-                            const dateStr = `${String(dayNum).padStart(2, '0')}/${String(currentMonth + 1).padStart(2, '0')}/${currentYear}`;
-                            const sessionsOnThisDay = filteredScheduleSessions.filter(s => s.date === dateStr);
-                            const isToday = new Date().getDate() === dayNum && new Date().getMonth() === currentMonth && new Date().getFullYear() === currentYear;
-                            return (
-                              <div key={dayNum} className={`bg-white min-h-[120px] p-2 flex flex-col gap-1 transition-colors hover:bg-violet-50/30 ${isToday ? 'ring-2 ring-inset ring-violet-500 bg-violet-50/10' : ''}`}>
-                                <div className={`text-right text-xs font-bold mb-1 ${isToday ? 'text-violet-600' : 'text-gray-400'}`}>{dayNum}</div>
-                                <div className="flex flex-col gap-1.5 overflow-y-auto max-h-[100px]">
-                                  {sessionsOnThisDay.map((sess, sIdx) => {
-                                    let colorClass = "border-gray-400 bg-gray-50 text-gray-700";
-                                    if (sess.shift?.includes("Ca 1") || sess.shift?.includes("Ca 2")) colorClass = "border-green-400 bg-green-50 text-green-800";
-                                    else if (sess.shift?.includes("Ca 3") || sess.shift?.includes("Ca 4")) colorClass = "border-blue-400 bg-blue-50 text-blue-800";
-                                    else if (sess.shift?.includes("Ca 5") || sess.shift?.includes("Ca 6")) colorClass = "border-purple-400 bg-purple-50 text-purple-800";
-                                    return (
-                                      <div key={sIdx} onClick={() => handleJumpToAttendance(sess)} className={`border-l-4 rounded-r px-2 py-1.5 text-[10px] leading-tight cursor-pointer hover:opacity-80 transition-opacity shadow-sm ${colorClass}`} title={`Bấm để Điểm danh lớp ${sess.className}`}>
-                                        <div className="font-bold truncate">{sess.className}</div>
-                                        <div className="truncate opacity-80">{sess.subject}</div>
-                                        <div className="mt-0.5 font-semibold flex justify-between"><span>{sess.room || 'N/A'}</span><span>{sess.shift ? sess.shift.split(' ')[0] : ''}</span></div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            );
-                          })}
-                          {Array.from({ length: (7 - ((firstDay + daysInCurrentMonth) % 7)) % 7 }).map((_, idx) => (<div key={`empty-end-${idx}`} className="bg-gray-50 min-h-[120px]"></div>))}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="rounded-2xl border border-slate-200 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)] overflow-hidden">
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-sm text-gray-700 whitespace-nowrap">
-                            <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 text-xs">
-                              <tr><th className="px-6 py-4 font-bold uppercase tracking-wider">Ngày giảng dạy</th><th className="px-6 py-4 font-bold uppercase tracking-wider">Thời gian</th><th className="px-6 py-4 font-bold uppercase tracking-wider">Lớp học & Ca học</th><th className="px-6 py-4 font-bold uppercase tracking-wider">Môn học</th><th className="px-6 py-4 font-bold uppercase tracking-wider">Ghi chú</th><th className="px-6 py-4 font-bold text-center uppercase tracking-wider">Thao tác</th></tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-100">
-                              {sortedScheduleSessions.length === 0 ? (
-                                <tr><td colSpan={6} className="text-center py-16 text-gray-400 font-medium">Không tìm thấy lịch giảng dạy nào trong khoảng thời gian này.</td></tr>
-                              ) : (
-                                sortedScheduleSessions.map((sess, index) => (
-                                  <tr key={index} className="hover:bg-gray-50/50 transition-colors">
-                                    <td className="px-6 py-4"><div className="font-bold text-gray-800">{sess.date}</div><div className="text-xs text-gray-500 mt-0.5 capitalize">{sess.dayOfWeek}</div></td>
-                                    <td className="px-6 py-4 font-medium text-gray-600"><div className="bg-blue-50 text-blue-700 border border-blue-100 px-2.5 py-1 rounded-md inline-flex items-center gap-1 text-xs font-semibold">🕒 {extractTimeFromShift(sess.shift)}</div></td>
-                                    <td className="px-6 py-4"><div className="font-bold text-gray-800 flex items-center gap-2">🏫 {sess.className}</div><div className="mt-1"><span className="bg-orange-50 text-orange-600 border border-orange-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase">{extractCaFromShift(sess.shift)}</span></div></td>
-                                    <td className="px-6 py-4 font-semibold text-gray-700">{sess.subject}</td>
-                                    <td className="px-6 py-4 text-gray-500">{sess.note !== '-' ? sess.note : 'Không có'}</td>
-                                    <td className="px-6 py-4 flex justify-center items-center gap-4">
-                                      <button onClick={() => { const cls = myClasses.find(c => c._id === sess.classId); if (cls) openClassDetail(cls); }} className="text-gray-400 hover:text-gray-600 transition-colors text-lg" title="Xem chi tiết lớp học">👁️</button>
-                                      <button onClick={() => handleJumpToAttendance(sess)} className="bg-violet-600 hover:bg-violet-700 text-white px-4 py-1.5 rounded-md font-bold text-xs shadow-sm transition-colors flex items-center gap-1">✓ Điểm danh</button>
-                                    </td>
-                                  </tr>
-                                ))
-                              )}
-                            </tbody>
-                          </table>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 6: LỊCH SỬ LƯƠNG */}
-              {activeTab === 'salary' && (
-                <div className="flex flex-col h-full">
-                  <div className="p-6 bg-gradient-to-r from-amber-500 to-orange-400 flex justify-between items-center text-white">
-                    <h2 className="text-lg font-bold flex items-center gap-2"><span className="text-2xl">💰</span> Lịch sử lương & Thời gian dạy</h2>
-                    <div className="text-right">
-                      <div className="text-xs opacity-80 font-semibold">Tổng thu nhập</div>
-                      <div className="text-2xl font-extrabold">{totalSalary.toLocaleString('vi-VN')} ₫</div>
-                    </div>
-                  </div>
-
-                  <div className="bg-amber-50 p-4 border-b border-amber-100 grid grid-cols-3 gap-4 divide-x divide-amber-200">
-                    <div className="text-center px-4">
-                      <div className="text-2xl font-extrabold text-amber-600">{salaryHistory.length}</div>
-                      <div className="text-xs text-gray-500 uppercase font-bold mt-1">Số ca đã dạy</div>
-                    </div>
-                    <div className="text-center px-4">
-                      <div className="text-2xl font-extrabold text-orange-500">
-                        {salaryHistory.reduce((sum: number, s: any) => {
-                          let mins = Number(s.duration);
-                          if (!mins && s.startTime && s.endTime) {
-                            const diffMs = new Date(s.endTime).getTime() - new Date(s.startTime).getTime();
-                            mins = Math.max(1, Math.ceil(diffMs / 60000));
-                          }
-                          return sum + (mins || 0);
-                        }, 0)} phút
-                      </div>
-                      <div className="text-xs text-gray-500 uppercase font-bold mt-1">Tổng thời gian</div>
-                    </div>
-                    <div className="text-center px-4">
-                      <div className="text-2xl font-extrabold text-violet-600">{totalSalary.toLocaleString('vi-VN')} ₫</div>
-                      <div className="text-xs text-gray-500 uppercase font-bold mt-1">Tổng lương</div>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-y-auto p-6 bg-white">
-                    <div className="rounded-2xl border border-slate-200 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.06)] overflow-hidden">
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm text-gray-700 whitespace-nowrap">
-                          <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 text-xs">
-                            <tr>
-                              <th className="px-6 py-4 font-bold text-center w-16 uppercase tracking-wider">STT</th>
-                              <th className="px-6 py-4 font-bold uppercase tracking-wider">Ngày dạy</th>
-                              <th className="px-6 py-4 font-bold uppercase tracking-wider">Lớp học</th>
-                              <th className="px-6 py-4 font-bold text-center uppercase tracking-wider">Bắt đầu</th>
-                              <th className="px-6 py-4 font-bold text-center uppercase tracking-wider">Kết thúc</th>
-                              <th className="px-6 py-4 font-bold text-center uppercase tracking-wider">Thời gian dạy</th>
-                              <th className="px-6 py-4 font-bold text-center uppercase tracking-wider">Lương nhận được</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-100">
-                            {salaryHistory.length === 0 ? (
-                              <tr>
-                                <td colSpan={7} className="text-center py-20 text-gray-400">
-                                  <div className="flex flex-col items-center gap-2">
-                                    <span className="text-4xl">💸</span>
-                                    <p className="font-semibold text-gray-500">Chưa có lịch sử lương nào.</p>
-                                  </div>
-                                </td>
-                              </tr>
-                            ) : (
-                              salaryHistory.map((item: any, index: number) => (
-                                <tr key={item._id || index} className="hover:bg-amber-50/30 transition-colors">
-                                  <td className="px-6 py-4 text-center font-medium text-gray-500">{index + 1}</td>
-                                  <td className="px-6 py-4">
-                                    <div className="font-bold text-gray-800">{item.startTime ? new Date(item.startTime).toLocaleDateString('vi-VN') : '-'}</div>
-                                  </td>
-                                  <td className="px-6 py-4">
-                                    <div className="font-bold text-gray-800">{item.classId?.name || 'Đang cập nhật'}</div>
-                                    <div className="text-xs text-gray-400 mt-0.5">{item.classId?.subject || ''}</div>
-                                  </td>
-                                  <td className="px-6 py-4 text-center font-medium text-gray-600">
-                                    {item.startTime ? new Date(item.startTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '-'}
-                                  </td>
-                                  <td className="px-6 py-4 text-center font-medium text-gray-600">
-                                    {item.endTime ? new Date(item.endTime).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '-'}
-                                  </td>
-                                  <td className="px-6 py-4 text-center">
-                                    <span className="px-3 py-1.5 bg-blue-50 border border-blue-100 text-blue-700 rounded-md text-xs font-bold">
-                                      {item.duration ? `${item.duration} phút` : '-'}
-                                    </span>
-                                  </td>
-                                  <td className="px-6 py-4 text-center">
-                                    <span className="px-3 py-1.5 bg-violet-50 border border-violet-100 text-violet-700 rounded-md text-sm font-extrabold">
-                                      {item.salaryEarned ? item.salaryEarned.toLocaleString('vi-VN') + ' ₫' : '-'}
-                                    </span>
-                                  </td>
-                                </tr>
-                              ))
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
+          </div>}>
+          <FilterToolbar onClear={clearScheduleFilters}>
+            <DateRange start={scheduleStartDate} end={scheduleEndDate} onStart={setScheduleStartDate} onEnd={setScheduleEndDate} />
+            <label className={styles.field}>Môn học<select value={scheduleSubject} onChange={event => setScheduleSubject(event.target.value)}>
+              <option value="">Tất cả môn học</option>{uniqueSubjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+            </select></label>
+          </FilterToolbar>
+          {scheduleViewMode === "calendar" ? <>
+            <div className={ui.calendarKey}>
+              <ul className={styles.calendarLegend} aria-label="Màu theo ca học"><li data-subject-tone="0"><i />Ca 1–2</li><li data-subject-tone="1"><i />Ca 3–4</li><li data-subject-tone="2"><i />Ca 5–6</li></ul>
             </div>
-          )}
-
-          {activeTab === 'assignments' && (
-            <InstructorAssignments user={user} myClasses={myClasses} usersData={usersData} />
-          )}
-
-          {/* HIỂN THỊ ĐỘC LẬP TAB THÔNG TIN CÁ NHÂN KHI ĐƯỢC CHỌN */}
-          {activeTab === 'profile' && <ProfileSettings />}
-
+            <div className={"lms-calendar-scroll " + styles.calendarScroll} tabIndex={0} role="region" aria-label="Lịch giảng dạy theo tháng">
+              <div className={styles.calendarDays}>{dayNames.map(day => <div key={day}>{day}</div>)}</div>
+              <div className={styles.calendarGrid}>
+                {Array.from({ length: firstDay }, (_,index) => <div className={styles.calendarBlank} key={"start-" + index} />)}
+                {Array.from({ length: daysInCurrentMonth }, (_,index) => {
+                  const day = index + 1;
+                  const date = String(day).padStart(2,"0") + "/" + String(currentMonth + 1).padStart(2,"0") + "/" + currentYear;
+                  return <div className={styles.calendarDay} data-today={date === todayKey} key={date}>
+                    <time dateTime={byDate(date)} aria-current={date === todayKey ? "date" : undefined}>{day}</time>
+                    {filteredScheduleSessions.filter(session => session.date === date).map((session,i) => {
+                      const shift = Number(byShift(session.shift));
+                      return <button type="button" key={session.classId + "-" + i} className={styles.calendarEvent + " " + ui.event}
+                        data-subject-tone={shift >= 1 ? Math.min(2,Math.floor((shift - 1) / 2)) : 4} onClick={() => handleJumpToAttendance(session)} title={"Điểm danh " + session.className}>
+                        <strong>{session.className}</strong><span>{session.subject}</span><span>{session.room || "—"} · {extractCaFromShift(session.shift)}</span>
+                      </button>;
+                    })}
+                  </div>;
+                })}
+                {Array.from({ length: (7 - (firstDay + daysInCurrentMonth) % 7) % 7 }, (_,index) => <div className={styles.calendarBlank} key={"end-" + index} />)}
+              </div>
+            </div>
+          </> : sortedScheduleSessions.length ? <DataTable label="Danh sách buổi giảng" columns={["Ngày", "Lớp / Môn học", "Ca học", "Phòng", "Ghi chú", "Thao tác"]}>
+            {sortedScheduleSessions.map((session,index) => <tr key={session.classId + "-" + session.date + "-" + index}>
+              <td><div><strong>{session.date}</strong><small>{session.dayOfWeek}</small></div></td>
+              <td><div><strong>{session.className}</strong><small>{session.subject}</small></div></td>
+              <td><div><Badge>{extractCaFromShift(session.shift)}</Badge><small>{extractTimeFromShift(session.shift)}</small></div></td>
+              <td><Badge>{session.room || "—"}</Badge></td><td><span>{session.note || "—"}</span></td>
+              <td><div className={styles.inlineActions}><button type="button" className={styles.button} onClick={() => viewClass(session.classId)}>Chi tiết lớp</button><button type="button" className={styles.button} onClick={() => handleJumpToAttendance(session)}>Điểm danh</button></div></td>
+            </tr>)}
+          </DataTable> : <EmptyState icon="calendar" title={myClasses.length ? "Không có buổi giảng phù hợp" : "Chưa được phân công lớp"} />}
+        </SectionCard>
+        <div className={styles.stack}>
+          <SectionCard title="Lịch dạy hôm nay">
+            {todaySessions.length ? <ul className={ui.agenda + " " + ui.todayAgenda}>{todaySessions.map((item,index) => <li key={item.classId + "-" + index}>
+              <div><strong>{item.subject}</strong><p>{item.className} · {item.room || "Chưa có phòng"}</p><p>{extractTimeFromShift(item.shift)}</p></div>
+              <div><Badge tone="primary">{extractCaFromShift(item.shift)}</Badge><button type="button" className={styles.button} onClick={() => handleJumpToAttendance(item)}>Điểm danh</button></div>
+            </li>)}</ul> : <EmptyState icon="calendar" title="Hôm nay không có lịch dạy" />}
+          </SectionCard>
+          {nextSession && <SectionCard title="Buổi dạy tiếp theo" action={<button type="button" className={styles.button} onClick={() => setLessonDetail(nextSession)}>Chi tiết</button>}>
+            <div className={ui.body}><strong>{nextSession.subject} · {nextSession.className}</strong><p>{nextSession.date} · {extractTimeFromShift(nextSession.shift)} · {nextSession.room || "Chưa có phòng"}</p>
+              {(() => {
+                const time = nextSession.shift?.match(/(\d{1,2}):(\d{2})/);
+                if (!time) return null;
+                const start = new Date(byDate(nextSession.date) + "T" + time[1].padStart(2,"0") + ":" + time[2] + ":00");
+                const minutes = Math.ceil((start.getTime() - new Date().getTime()) / 60_000);
+                if (!Number.isFinite(minutes) || minutes < 0) return null;
+                return <p className={styles.muted}>Còn {minutes >= 1440 ? Math.floor(minutes/1440) + " ngày " : ""}{minutes >= 60 ? Math.floor(minutes/60)%24 + " giờ " : ""}{minutes%60} phút</p>;
+              })()}
+            </div>
+          </SectionCard>}
+          {!assignmentData.loading && !assignmentData.error && <SectionCard title="Bài nộp cần chấm" action={<button type="button" className={styles.button} onClick={() => navigate("assignments")}>Mở Bài tập</button>}>
+            <div className={ui.body}><strong>{assignmentData.assignments.reduce((total, item) => total + submissionCounts(item).ungraded, 0)}</strong> bài nộp đang chờ chấm</div>
+          </SectionCard>}
+          {myClasses.length > 0 && <SectionCard title="Lớp phụ trách" action={<button className={styles.button} type="button" onClick={() => navigate("classes")}>Xem tất cả</button>}>
+            <ul className={ui.agenda}>{myClasses.slice(0,5).map(cls => <li key={cls._id}><div><strong>{cls.name}</strong><p>{cls.subject}</p></div><div><Badge>{cls.students?.length || 0} SV</Badge></div></li>)}</ul>
+          </SectionCard>}
         </div>
-      </main>
+      </div>
+    </>}
 
-      {/* ================= MODALS ================= */}
-      {isSessionModalOpen && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
-            <div className="px-6 py-4 border-b flex justify-between items-center bg-gray-50/50">
-              <h3 className="font-bold text-gray-800 text-lg">{isSessionEdit ? "Sửa Buổi học" : "Thêm Buổi học"}</h3>
-              <button onClick={() => setIsSessionModalOpen(false)} className="text-gray-400 hover:text-red-500 text-2xl font-bold">&times;</button>
+    {activeTab === "classes" && !workspaceLoad.pending && <>
+      <StatCards items={[
+        { label: "Lớp phụ trách", icon: "classes", value: schedTotalClasses },
+        { label: "Sinh viên", icon: "profile", value: schedTotalStudents },
+        { label: "Lớp hoạt động", icon: "check", value: classCount },
+        { label: "Buổi đã lên lịch", icon: "calendar", value: schedTotalSessions },
+      ]} />
+      <SectionCard title="Danh sách lớp" description={displayedClasses.length + " lớp phù hợp"}
+        action={<div className={styles.tabs} role="group" aria-label="Kiểu xem lớp học">
+          {(["table", "grid"] as const).map(view => <button key={view} type="button" aria-pressed={classView === view} onClick={() => {
+            setClassView(view);
+            try { localStorage.setItem("lms.instructor.classView", view); } catch { /* Storage is optional. */ }
+          }}>{view === "table" ? "Dạng bảng" : "Dạng lưới"}</button>)}
+        </div>}>
+        <FilterToolbar onClear={handleClearClassFilters}>
+          <label className={styles.field}>Tìm lớp<input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Tên lớp, môn học hoặc phòng…" /></label>
+          <label className={styles.field}>Ca học<select value={shiftFilter} onChange={event => setShiftFilter(event.target.value)}>
+            <option value="">Tất cả ca</option>{Array.from(new Set<string>(myClasses.map(cls => cls.shift).filter(Boolean))).map(shift => <option key={shift} value={shift}>{shift}</option>)}
+          </select></label>
+        </FilterToolbar>
+        {displayedClasses.length ? classView === "grid" ? <div className={ui.classGrid}>
+          {displayedClasses.map(cls => {
+            const { total, recorded, next } = classProgress(cls._id);
+            return <article key={cls._id} className={styles.card + " " + ui.classTile}>
+              <h3>{cls.name}</h3><p className={styles.muted}>{cls.subject}</p>
+              <p>{cls.room || "Chưa có phòng"} · {extractCaFromShift(cls.shift)} · {cls.students?.length || 0} sinh viên</p>
+              {total > 0 && <><Progress value={recorded / total * 100} label={"Tiến độ " + cls.name} /><p>{recorded}/{total} buổi đã ghi nhận · {Math.round(recorded / total * 100)}%</p></>}
+              {next && <p className={styles.muted}>Buổi theo lịch: {next.date}</p>}
+              <button type="button" className={styles.button} onClick={() => openClassDetail(cls)}>Chi tiết</button>
+            </article>;
+          })}
+        </div> : <DataTable label="Lớp phụ trách" columns={["Tên lớp / Môn học", "Chuyên ngành", "Ca học", "Ngày học", "Phòng", "Sĩ số", "Ngày bắt đầu / Tiến độ", "Thao tác"]}>
+          {displayedClasses.map(cls => {
+            const { total, recorded } = classProgress(cls._id);
+            return <tr key={cls._id}>
+              <td><div><strong>{cls.name}</strong><small>{cls.subject}</small></div></td><td><span>{cls.major || "—"}</span></td>
+              <td><Badge>{extractCaFromShift(cls.shift)}</Badge></td><td><span>{cls.scheduleDays?.join(", ") || cls.days || "—"}</span></td>
+              <td><Badge>{cls.room || "—"}</Badge></td><td><span>{cls.students?.length || 0}{cls.maxStudents ? "/" + cls.maxStudents : ""}</span></td>
+              <td><div>{formatDate(cls.startDate)}{total > 0 && <><small>{recorded}/{total} buổi đã ghi nhận</small><Progress value={recorded / total * 100} label={"Tiến độ " + cls.name} /></>}</div></td>
+              <td><button type="button" className={styles.button} onClick={() => openClassDetail(cls)}>Chi tiết</button></td>
+            </tr>;
+          })}
+        </DataTable> : workspaceLoad.failed.length === 0 && <EmptyState icon="classes" title={myClasses.length ? "Không tìm thấy lớp phù hợp" : "Chưa được phân công lớp"} description={myClasses.length ? "Thử đổi ca học hoặc từ khóa." : "Các lớp được phân công sẽ xuất hiện tại đây."} />}
+      </SectionCard>
+    </>}
+
+    {activeTab === "sessions" && !workspaceLoad.pending && <>
+      <SectionCard title="Chọn lớp để xem buổi học">
+        <FilterToolbar><label className={styles.field}>Lớp học<select aria-label="Lớp học" value={sessionSelectedClass} onChange={event => setSessionSelectedClass(event.target.value)}>
+          <option value="">Chọn lớp học…</option>{classOptions}
+        </select></label></FilterToolbar>
+      </SectionCard>
+      {selectedSessionClassData ? <>
+        <StatCards items={[
+          { label: "Tổng buổi học", value: mergedSessionsForClass.length, icon: "calendar" },
+          { label: "Đã điểm danh", value: sessionAttendedCount, icon: "check", tone: "success" },
+          { label: "Chưa điểm danh", value: sessionUpcomingCount, icon: "clock", tone: "warning" },
+          { label: "Tỷ lệ đã điểm danh", value: sessionRate + "%", icon: "target" },
+        ]} />
+        <SectionCard title={selectedSessionClassData.name} description={selectedSessionClassData.subject}
+          action={<div className={styles.tabs} role="group" aria-label="Kiểu xem buổi học">
+            <button type="button" aria-pressed={sessionView === "table"} onClick={() => setSessionView("table")}>Dạng bảng</button>
+            <button type="button" aria-pressed={sessionView === "timeline"} onClick={() => setSessionView("timeline")}>Dòng thời gian</button>
+          </div>}>
+          <Facts entries={[["Phòng",selectedSessionClassData.room],["Ca học",selectedSessionClassData.shift],["Ngày học",selectedSessionClassData.scheduleDays?.join(", ")],
+            ["Buổi kế tiếp theo lịch",nextClassSession?.date]]} />
+          <div className={ui.body}><Progress value={sessionRate} label="Tỷ lệ buổi đã điểm danh" /></div>
+          {mergedSessionsForClass.length ? sessionView === "timeline" ? <ol className={ui.timeline}>
+            {mergedSessionsForClass.map((session,index) => <li key={session.id || session.date}>
+              <div><strong>Buổi {index+1} · {session.date}</strong><p>{session.dayOfWeek} · {extractCaFromShift(selectedSessionClassData.shift)} · {selectedSessionClassData.room || "—"}</p>
+                <Badge tone={session.status === "Đã điểm danh" ? "success" : "neutral"}>{session.status || "—"}</Badge>
+                {historyData.some(row => (row.classId ? row.classId === sessionSelectedClass : row.className === selectedSessionClassData.name) && row.date === session.date) && <p>{historyData.filter(row => (row.classId ? row.classId === sessionSelectedClass : row.className === selectedSessionClassData.name) && row.date === session.date).length} bản ghi điểm danh</p>}
+              </div>
+              <div className={styles.inlineActions}>
+                <button type="button" className={styles.button} onClick={() => setLessonDetail({ ...session, classId: sessionSelectedClass, className: selectedSessionClassData.name, subject: selectedSessionClassData.subject, shift: selectedSessionClassData.shift, room: selectedSessionClassData.room })}>Chi tiết buổi</button>
+                <button type="button" className={styles.button} onClick={() => openEditSession(session)}>Sửa buổi</button>
+                {!session.isAuto && <button type="button" className={styles.button} onClick={() => void deleteSession(session.id, session.isAuto)}>Xóa buổi bổ sung</button>}
+              </div>
+            </li>)}
+          </ol> : <DataTable label="Buổi học của lớp" columns={["Buổi", "Ngày học", "Ca / Phòng", "Trạng thái", "Ghi chú", "Thao tác"]}>
+            {mergedSessionsForClass.map((session,index) => <tr key={session.id || session.date}>
+              <td><span>{index + 1}</span></td><td><div><strong>{session.date}</strong><small>{session.dayOfWeek}</small></div></td>
+              <td><div><Badge>{extractCaFromShift(selectedSessionClassData.shift)}</Badge><small>{selectedSessionClassData.room || "—"}</small></div></td>
+              <td><Badge tone={session.status === "Đã điểm danh" ? "success" : "neutral"}>{session.status || "—"}</Badge></td>
+              <td><span>{session.note || "—"}</span></td>
+              <td><div className={styles.inlineActions}>
+                <button type="button" className={styles.button} onClick={() => viewClass(session.classId || sessionSelectedClass)}>Chi tiết lớp</button>
+                <button type="button" className={styles.button} onClick={() => setLessonDetail({ ...session, classId: sessionSelectedClass, className: selectedSessionClassData.name, subject: selectedSessionClassData.subject, shift: selectedSessionClassData.shift, room: selectedSessionClassData.room })}>Chi tiết buổi</button>
+                <button type="button" className={styles.button} onClick={() => openEditSession(session)}>Sửa buổi</button>
+                {!session.isAuto && <button type="button" className={styles.button} onClick={() => void deleteSession(session.id, session.isAuto)}>Xóa buổi bổ sung</button>}
+              </div></td>
+            </tr>)}
+          </DataTable> : <EmptyState icon="calendar" title="Lớp chưa có buổi học" description="Kiểm tra ngày bắt đầu và lịch học của lớp." />}
+        </SectionCard>
+      </> : <div className={styles.card}><EmptyState icon="classes" title="Chưa chọn lớp học" description="Chọn một lớp để xem lịch, trạng thái và ghi chú từng buổi." /></div>}
+    </>}
+
+    {activeTab === "attendance" && !workspaceLoad.pending && <>
+      <SectionCard title="Điều khiển phiên" description={selectedClassData && attSelectedDate ? selectedClassData.name + " · " + selectedClassData.subject : undefined}
+        action={<button type="button" className={styles.button} onClick={() => navigate("history")}>Xem lịch sử</button>}>
+        <FilterToolbar>
+          <label className={styles.field}>Lớp học<select aria-label="Lớp học" disabled={creatingQr || closingSession} value={attSelectedClass} onChange={event => { closePresentation(); handleSelectClassForAttendance(event.target.value); }}><option value="">Chọn lớp học…</option>{classOptions}</select></label>
+          <label className={styles.field}>Buổi học / Ngày<select aria-label="Buổi học / Ngày" disabled={creatingQr || closingSession} value={attSelectedDate} onChange={event => { closePresentation(); setAttSelectedDate(event.target.value); }}>
+            <option value="">Chọn ngày…</option>
+            {attSelectedDate && !upcomingDates.includes(attSelectedDate) && <option>{attSelectedDate}</option>}
+            {upcomingDates.map(date => <option key={date}>{date}</option>)}
+          </select></label>
+          <button type="button" className={styles.button} disabled={!attSelectedClass || !attSelectedDate} onClick={() => { setFaceRoundReload(n => n + 1); void fetchAttendanceHistory(); }}><Icon name="refresh" size={17} />Tải lại</button>
+          <button type="button" className={styles.primary} disabled={!attSelectedClass || Boolean(visibleQr) || creatingQr || closingSession || Boolean(selectedSession && !selectedRounds)} onClick={handleGenerateQR}><Icon name="qr" size={17} />{creatingQr ? "Đang tạo mã QR…" : canRenewQr ? "Tạo mã QR mới" : "Mở buổi và tạo QR"}</button>
+        </FilterToolbar>
+        {selectedClassData && attSelectedDate && <Facts entries={[["Phòng học",selectedClassData.room],["Ca học",selectedClassData.shift],["Sĩ số",attTotalStudents]]} />}
+      </SectionCard>
+      {selectedClassData && attSelectedDate ? <>
+        <div className={ui.attendanceGrid}>
+          <SectionCard title="Mã QR điểm danh">
+            <div className={ui.qrPanel}>
+              <Badge tone={selectedRounds?.open ? "success" : "neutral"}>{selectedRounds ? selectedRounds.open ? "Phiên đang mở" : "Phiên chưa mở hoặc đã đóng" : "Chưa xác định phiên"}</Badge>
+              {visibleQr ? <>
+                <QRCodeSVG className={ui.qrCode} value={visibleQr} size={qrSize} marginSize={4} title="Mã QR điểm danh của phiên hiện tại" />
+                <p role="status">QR còn hiệu lực <strong>{qrTimeLeft} giây</strong></p>
+                <button type="button" className={styles.primary} onClick={() => setPresenting(true)}><Icon name="qr" size={18} />Trình chiếu QR</button>
+                <Progress value={qrTimeLeft / 60 * 100} label="Thời gian hiệu lực QR" />
+                <div className={styles.inlineActions}>
+                  <button type="button" className={styles.button} aria-label="Thu nhỏ QR" onClick={() => setQrSize(size => Math.max(56, size - 24))}>−</button>
+                  <span className={styles.muted}>{qrSize}px</span>
+                  <button type="button" className={styles.button} aria-label="Phóng to QR" onClick={() => setQrSize(size => Math.min(180, size + 24))}>+</button>
+                </div>
+              </> : <EmptyState icon="qr" title="Chưa có mã QR còn hiệu lực" description="Bấm Mở buổi và tạo QR để lấy mã cho phiên do máy chủ xác định." />}
+              {selectedSession && selectedRounds?.open !== false && <button type="button" className={styles.button} disabled={closingSession || creatingQr} onClick={() => void closeSelectedSession()}>
+                {closingSession ? "Đang đóng phiên…" : "Đóng phiên"}
+              </button>}
             </div>
-            <form onSubmit={handleSessionSubmit} className="p-6 space-y-5 text-sm">
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">* Ngày học</label>
-                <input type="date" required value={sessionForm.dateInput} onChange={handleDateChange} className="w-full border border-gray-300 rounded-md px-3 py-2.5 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100 text-gray-600" disabled={!isSessionEdit && editSessionId !== null} />
-                {sessionForm.dayOfWeek && <div className="text-xs text-violet-600 font-semibold mt-1 flex items-center gap-1">📅 Rơi vào: {sessionForm.dayOfWeek}</div>}
-              </div>
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">Ghi chú</label>
-                <textarea placeholder="Nội dung buổi học, bài tập..." rows={3} value={sessionForm.note} onChange={e => setSessionForm({ ...sessionForm, note: e.target.value })} className="w-full border border-gray-300 rounded-md px-3 py-2.5 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />
-              </div>
-              <div>
-                <label className="block text-gray-700 font-semibold mb-1">* Trạng thái điểm danh</label>
-                <select value={sessionForm.status} onChange={e => setSessionForm({ ...sessionForm, status: e.target.value })} className="w-full border border-gray-300 rounded-md px-3 py-2.5 outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100">
-                  <option value="Chưa điểm danh">Chưa điểm danh</option>
-                  <option value="Đã điểm danh">Đã điểm danh</option>
-                </select>
-              </div>
-              <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
-                <button type="button" onClick={() => setIsSessionModalOpen(false)} className="px-6 py-2.5 border border-gray-300 rounded-md font-semibold text-gray-700 hover:bg-gray-50">Huỷ</button>
-                <button type="submit" className="px-6 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-md font-semibold transition-colors">Lưu buổi học</button>
-              </div>
-            </form>
+          </SectionCard>
+          <div className={styles.stack}>
+            <StatCards items={[
+              ...stats(attTotalStudents, rosterWithRecords.filter(row => row.recordedStatus === "Có mặt").length,
+                rosterWithRecords.filter(row => row.recordedStatus === "Muộn").length,
+                rosterWithRecords.filter(row => row.recordedStatus === "Vắng").length, "Sĩ số"),
+              { label: "Chưa ghi nhận", value: rosterWithRecords.filter(row => !row.recordedStatus).length, icon: "history" },
+            ]} />
+            <SectionCard title="Danh sách điểm danh" description="Trạng thái chỉnh sửa là bản nháp cho đến khi lưu."
+              action={<button type="button" className={styles.primary} disabled={!attendanceList.length} onClick={handleSaveAttendance}>Lưu điểm danh</button>}>
+              <FilterToolbar>
+                {["Có mặt","Vắng","Muộn"].map(status => <button type="button" key={status} className={styles.button} onClick={() => handleBulkAttendance(status)}>Tất cả {status.toLocaleLowerCase("vi-VN")}</button>)}
+              </FilterToolbar>
+              <div className={ui.body}><p><strong>{recordedCount}/{attTotalStudents}</strong> sinh viên có bản ghi</p><Progress value={attTotalStudents ? recordedCount / attTotalStudents * 100 : 0} label="Tỷ lệ sinh viên có bản ghi điểm danh" /></div>
+              <FilterToolbar onClear={() => { setRosterSearch(""); setRosterStatus(""); }}>
+                <label className={styles.field}>Tìm sinh viên<input type="search" value={rosterSearch} onChange={event => setRosterSearch(event.target.value)} placeholder="Họ tên hoặc mã sinh viên" /></label>
+                <label className={styles.field}>Trạng thái ghi nhận<select aria-label="Trạng thái ghi nhận" value={rosterStatus} onChange={event => setRosterStatus(event.target.value)}>
+                  <option value="">Tất cả</option><option value="Có mặt">Có mặt</option><option value="Muộn">Đi muộn</option><option value="Vắng">Vắng mặt</option><option value="unrecorded">Chưa điểm danh</option>
+                </select></label>
+              </FilterToolbar>
+              {faceRoundError && <p className={styles.notice} data-tone="error" role="alert">{faceRoundError}</p>}
+              {rosterVisible.length ? <DataTable label="Danh sách điểm danh" columns={["STT", "Sinh viên", "Đã ghi nhận", "Bản nháp", "Ghi chú"]}>
+                {rosterVisible.map(({item,index,identity,stored}) => {
+                  const round = item.round;
+                  return <tr key={index}>
+                    <td><span>{index + 1}</span></td>
+                    <td><div><strong>{identity.name || item.studentName}</strong>{identity.code && <small>{identity.code}</small>}</div></td>
+                    <td><div>
+                      {round ? <><Badge tone="success">{round.secondAt ? "Khuôn mặt · lần 2" : "Khuôn mặt · lần 1"}</Badge>
+                        {(round.secondAt || round.firstAt || stored?.time) && <small>{attendanceTime(round.secondAt || round.firstAt) || stored?.time}</small>}
+                        {selectedRounds?.open && !round.secondOpen && !round.secondAt && <button type="button" className={styles.button} disabled={Boolean(openingSecond)} onClick={() => void openSecond(round)}>Mở điểm danh lần 2</button>}
+                        {round.secondOpen && !round.secondAt && selectedRounds?.open && <small>Đã mở lần 2</small>}
+                      </> : stored ? <><Badge tone={attendanceTone(stored.status)}>{stored.status}</Badge><small>{methodName(stored.method)}{stored.time && " · " + stored.time}</small></> : <span className={styles.muted}>Chưa ghi nhận</span>}
+                    </div></td>
+                    <td><label className={styles.field}><select aria-label={"Trạng thái của " + identity.name} disabled={Boolean(round)} value={item.status} onChange={event => handleStatusChange(index, event.target.value)}><option>Có mặt</option><option>Vắng</option><option>Muộn</option></select></label></td>
+                    <td><label className={styles.field}><input aria-label={"Ghi chú cho " + identity.name} value={item.note} onChange={event => handleNoteChange(index, event.target.value)} placeholder="Ghi chú…" /></label></td>
+                  </tr>;
+                })}
+              </DataTable> : <EmptyState icon="profile" title={attTotalStudents ? "Không có sinh viên phù hợp" : "Lớp chưa có sinh viên"} />}
+            </SectionCard>
           </div>
         </div>
-      )}
+      </> : <div className={styles.card}><EmptyState icon="qr" title={selectedClassData ? "Chưa chọn ngày" : "Chưa chọn lớp học"} description="Chọn lớp và ngày để xem danh sách hoặc mở phiên điểm danh." /></div>}
+    </>}
 
-      {isClassDetailModalOpen && selectedClassDetail && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"><div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]"><div className="px-6 py-4 border-b flex justify-between items-center bg-gray-50/50"><h3 className="font-bold text-gray-800 text-lg flex items-center gap-2">📄 Chi tiết lớp học</h3><button onClick={() => setIsClassDetailModalOpen(false)} className="text-gray-400 hover:text-red-500 text-2xl font-bold">&times;</button></div><div className="p-5 md:p-8 overflow-y-auto"><h2 className="text-3xl font-bold text-violet-600 mb-6">{selectedClassDetail.name}</h2><div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-12 text-sm mb-8"><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Môn học</span><span className="font-semibold text-gray-800">{selectedClassDetail.subject}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Chuyên ngành</span><span className="px-2 py-1 bg-green-100 text-green-700 border border-green-200 rounded text-xs font-bold">{selectedClassDetail.major}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Giáo viên</span><span className="font-semibold text-gray-800 flex items-center gap-1">👤 {selectedClassDetail.instructor}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Ca học</span><span className="px-2 py-1 bg-yellow-100 text-yellow-700 border border-yellow-200 rounded text-xs font-bold">{selectedClassDetail.shift || '-'}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Ngày học</span><span className="font-bold text-green-600 flex items-center gap-1">📅 {selectedClassDetail.scheduleDays?.join(', ') || selectedClassDetail.days || '-'}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Phòng học</span><span className="px-2 py-1 bg-pink-100 text-pink-700 border border-pink-200 rounded text-xs font-bold">{selectedClassDetail.room || '-'}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Ngày bắt đầu</span><span className="font-semibold text-gray-800 flex items-center gap-1">📅 {selectedClassDetail.startDate || '-'}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Số buổi học</span><span className="px-2 py-1 bg-cyan-100 text-cyan-700 border border-cyan-200 rounded text-xs font-bold">{selectedClassDetail.totalSessions || 0} buổi</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Sĩ số</span><span className="font-bold text-violet-600">{selectedClassDetail.students?.length || 0} / {selectedClassDetail.maxStudents || 0} sinh viên</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Trạng thái</span><span className={`px-2 py-1 rounded text-xs font-bold ${selectedClassDetail.status === 'Hoạt động' ? 'bg-green-100 text-green-700 border border-green-200' : 'bg-red-100 text-red-700 border border-red-200'}`}>{selectedClassDetail.status}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Ngày tạo</span><span className="text-gray-600 font-medium">{formatDate(selectedClassDetail.createdAt)}</span></div><div className="flex items-center justify-between border-b border-gray-100 pb-2"><span className="text-gray-500">Cập nhật lần cuối</span><span className="text-gray-600 font-medium">{formatDate(selectedClassDetail.updatedAt)}</span></div></div><div className="mb-8"><h4 className="font-bold text-gray-800 mb-2">Mô tả</h4><div className="bg-gray-50 border border-gray-200 rounded-lg p-4 text-gray-600 text-sm">{selectedClassDetail.description || "Không có mô tả."}</div></div><div><h4 className="font-bold text-gray-800 mb-4 flex items-center gap-2">Danh sách sinh viên ({selectedClassDetail.students?.length || 0})</h4><div className="border border-gray-200 rounded-lg overflow-hidden"><div className="max-h-60 overflow-y-auto">{(!selectedClassDetail.students || selectedClassDetail.students.length === 0) ? (<div className="p-4 text-center text-gray-500 text-sm bg-gray-50">Lớp học chưa có sinh viên nào.</div>) : (<ul className="divide-y divide-gray-100">{selectedClassDetail.students.map((studentName: string, index: number) => { const studentInfo = usersData.find(u => u.name === studentName); return (<li key={index} className="p-4 flex items-center gap-4 hover:bg-gray-50 transition-colors"><div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center text-gray-500 font-bold shrink-0">👤</div><div><div className="font-bold text-gray-800 text-sm"><span className="text-gray-400 font-normal mr-1">{index + 1}.</span> {studentName} {studentInfo?.username && <span className="ml-2 px-1.5 py-0.5 bg-violet-100 text-violet-700 rounded text-xs">{studentInfo.username}</span>}</div><div className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">✉️ {studentInfo?.email || "N/A"}</div></div></li>); })}</ul>)}</div></div></div></div></div></div>
-      )}
+    {activeTab === "history" && !workspaceLoad.pending && <>
+      <StatCards items={stats(histTotal, histPresent, histLate, histAbsent)} />
+      {histTotal > 0 && <div className={ui.analyticsGrid}><SectionCard title="Phân bố trạng thái" description="Theo bộ lọc đang áp dụng">
+        <div className={ui.distribution}>
+          <div className={ui.donut} aria-hidden="true" style={{ background: "conic-gradient(var(--success) 0 " + degree(histPresent) +
+              "deg, var(--warning) 0 " + degree(histPresent + histLate) + "deg, var(--error) 0 " + degree(histPresent + histLate + histAbsent) +
+              "deg, var(--line) 0 360deg)" }}><strong>{histTotal}</strong></div>
+          <div className={styles.inlineActions}><Badge tone="success">Có mặt {histPresent}</Badge><Badge tone="warning">Đi muộn {histLate}</Badge><Badge tone="error">Vắng {histAbsent}</Badge>
+            {histTotal > histPresent + histLate + histAbsent && <Badge>Khác {histTotal - histPresent - histLate - histAbsent}</Badge>}
+          </div>
+        </div>
+      </SectionCard>
+      {byClass.length > 0 && <SectionCard title="Bản ghi theo lớp">
+        <ul className={ui.chartRows}>{byClass.map(([label,count]) => <li key={label}><div><strong>{label}</strong> <span>· {count} bản ghi</span></div>
+          <Progress value={count/byClass[0][1]*100} label={label + ": " + count + " bản ghi"} /></li>)}</ul>
+      </SectionCard>}
+      {byDay.length > 1 && <SectionCard title="Xu hướng ghi nhận" description="Số bản ghi theo ngày">
+        <ul className={ui.chartRows}>{byDay.map(([label,count]) => <li key={label}><div><strong>{label}</strong> <span>· {count} bản ghi</span></div>
+          <Progress value={count/dailyMaximum*100} label={label + ": " + count + " bản ghi"} /></li>)}</ul>
+      </SectionCard>}</div>}
+      <SectionCard title="Bản ghi điểm danh" action={<ExcelExportButton empty={!filteredHistory.length}
+        emptyMessage="Không có dữ liệu điểm danh để xuất" onExport={() => exportAttendanceHistory(filteredHistory)} />}>
+        <FilterToolbar onClear={clearHistoryFilters}>
+          <label className={styles.field}>Lớp học<select value={historyFilterClass} onChange={event => setHistoryFilterClass(event.target.value)}>
+            <option value="">Tất cả lớp học</option>{myClasses.map(cls => <option key={cls._id} value={cls.name}>{cls.name}</option>)}
+          </select></label>
+          <label className={styles.field}>Trạng thái<select value={historyFilterStatus} onChange={event => setHistoryFilterStatus(event.target.value)}>
+            <option value="">Tất cả</option><option>Có mặt</option><option value="Muộn">Đi muộn</option><option>Vắng</option>
+          </select></label>
+          <DateRange start={historyStartDate} end={historyEndDate} onStart={setHistoryStartDate} onEnd={setHistoryEndDate} />
+          <label className={styles.field}>Sinh viên<input type="search" value={historySearch} onChange={event => setHistorySearch(event.target.value)} placeholder="Họ tên hoặc mã sinh viên…" /></label>
+        </FilterToolbar>
+        {filteredHistory.length ? <DataTable label="Lịch sử điểm danh" columns={["STT","Sinh viên","Lớp học","Ngày / Ca","Trạng thái","Ghi chú","Giờ ghi nhận","Thao tác"]}>
+          {filteredHistory.map((item,index) => <tr key={item.id}>
+            <td><span>{index + 1}</span></td><td><div><strong>{item.studentName}</strong>{item.studentCode && <small>{item.studentCode}</small>}</div></td>
+            <td><div><strong>{item.className}</strong><small>{item.subjectName}</small></div></td><td><div>{item.date}{item.shift && <small>{item.shift}</small>}</div></td>
+            <td><Badge tone={attendanceTone(item.status)}>{item.status}</Badge></td><td><span>{item.note || "—"}</span></td>
+            <td><span>{item.time || "—"}</span></td><td><button className={styles.button} type="button" onClick={() => setDetailId(item.id)}>Xem chi tiết</button></td>
+          </tr>)}
+        </DataTable> : !workspaceLoad.failed.includes("lịch sử điểm danh") && <EmptyState icon="history" title={historyData.length ? "Không có bản ghi phù hợp" : "Chưa có dữ liệu điểm danh"} description={historyData.length ? "Đổi ngày, lớp hoặc từ khóa để tìm lại." : "Các lượt đã lưu sẽ xuất hiện ở đây."} />}
+      </SectionCard>
+    </>}
 
-    </div>
-  );
+    {activeTab === "assignments" && <InstructorAssignments user={user} myClasses={myClasses} usersData={usersData} assignmentData={assignmentData} />}
+    {activeTab === "profile" && <div className={ui.profileLayout}><ProfileSettings instructor onNameChange={name => setUser((current: typeof user) => ({ ...current, name }))} /></div>}
+  </AcademicLayout>;
 }

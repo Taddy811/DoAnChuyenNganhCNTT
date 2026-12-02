@@ -3,11 +3,13 @@ const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const path = require('path');
+// Load configuration before importing routes and security services.
+dotenv.config({ path: path.join(__dirname, '.env') });
 const instructorRoutes = require('./routes/instructorRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const userRoutes = require('./routes/userRoutes');
 // Tải các biến môi trường từ file .env
-dotenv.config();
+
 
 // Khởi tạo ứng dụng Express
 const app = express();
@@ -27,10 +29,13 @@ app.use('/api/sessions', require('./routes/sessionRoutes'));
 app.use('/api/assignments', require('./routes/assignmentRoutes'));
 app.use('/api/instructor', instructorRoutes);
 app.use('/api/student', studentRoutes);
+app.use('/api/face', require('./routes/faceRoutes'));
 app.use('/api/user', userRoutes);
+app.use('/api/user/avatar', require('./routes/avatarRoutes'));
+app.use((err, req, res, next) => { if (err) return res.status(err.status === 413 ? 413 : 400).json({message:err.status === 413 ? 'Dữ liệu vượt dung lượng cho phép.' : 'Yêu cầu không hợp lệ.'}); next(); });
 // 3. Kết nối với nhà kho MongoDB
 mongoose.connect(process.env.MONGO_URI)
-  .then(() => console.log('✅ Kết nối MongoDB thành công!'))
+  .then(() => { console.log('✅ Kết nối MongoDB thành công!'); require('./services/attendanceRetention').startRetention(); })
   .catch((err) => console.log('❌ Lỗi kết nối MongoDB:', err));
 
 // 4. Tuyến đường Test cơ bản

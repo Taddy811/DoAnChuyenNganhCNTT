@@ -5,18 +5,16 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const { activeFilter } = require('../utils/softDelete');
 
-const secretKey = process.env.QR_SECRET || 'LMS_QR_SECRET_2026'; // Khóa bảo mật tạo QR
+const secretKey = require('../utils/qrKey')(); // Khóa bảo mật tạo QR
 
-const formatDate = (date = new Date()) => {
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}/${month}/${date.getFullYear()}`;
-};
+const attendanceSessions = require('../services/attendanceSessions');
+const formatDate = require('../utils/dataSecurity').schoolDate;
 
 // 1. Chấm công: Bắt đầu ca dạy
 const startSession = async (req, res) => {
   try {
     const { classId, instructorId } = req.body;
+    if (String(instructorId) !== String(req.user._id)) return res.status(403).json({ message: 'Giảng viên không hợp lệ.' });
 
     if (!mongoose.Types.ObjectId.isValid(classId) || !mongoose.Types.ObjectId.isValid(instructorId)) {
       return res.status(400).json({ message: 'Dữ liệu lớp học hoặc giảng viên không hợp lệ' });
@@ -28,6 +26,7 @@ const startSession = async (req, res) => {
     ]);
 
     if (!cls) return res.status(404).json({ message: 'Lớp học không còn hoạt động.' });
+    if (cls.instructor !== req.user.name) return res.status(403).json({ message: 'Bạn không phụ trách lớp này.' });
     if (!instructor) return res.status(404).json({ message: 'Giảng viên không còn hoạt động.' });
 
     const session = await Session.create({
@@ -35,8 +34,10 @@ const startSession = async (req, res) => {
       instructorId,
       date: formatDate(),
       startTime: new Date(),
+      expiresAt: new Date(Date.now() + 120 * 60000),
       source: 'qr'
     });
+    await attendanceSessions.syncSession(session);
     res.status(201).json(session);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -54,7 +55,8 @@ const generateQR = async (req, res) => {
 
     const session = await Session.findOne({ _id: sessionId, ...activeFilter });
     if (!session) return res.status(404).json({ message: 'Không tìm thấy ca dạy' });
-    if (session.status === 'completed') {
+    if (String(session.instructorId) !== String(req.user._id)) return res.status(403).json({ message: 'Bạn không phụ trách ca dạy này.' });
+    if (!attendanceSessions.isOpen(session)) {
       return res.status(400).json({ message: 'Ca dạy này đã kết thúc' });
     }
 
@@ -65,28 +67,20 @@ const generateQR = async (req, res) => {
   }
 };
 
-// 3. Kết thúc dạy & Tính lương
+// 3. Kết thúc ca dạy
 const endSession = async (req, res) => {
   try {
     const { sessionId } = req.params;
     const session = await Session.findOne({ _id: sessionId, ...activeFilter });
     
     if (!session) return res.status(404).json({ message: 'Không tìm thấy ca dạy' });
+    if (String(session.instructorId) !== String(req.user._id)) return res.status(403).json({ message: 'Bạn không phụ trách ca dạy này.' });
 
-    const endTime = new Date();
-    const diffMs = endTime - session.startTime;
-    const durationMinutes = Math.floor(diffMs / 60000); // Đổi ra phút
-    
-    // Giả sử: 200,000 VNĐ / 60 phút (Bạn có thể đổi số này tùy ý)
-    const ratePerMinute = 200000 / 60;
-    const totalSalary = Math.round(durationMinutes * ratePerMinute);
-
-    session.endTime = endTime;
-    session.duration = durationMinutes;
-    session.salaryEarned = totalSalary;
+    session.endTime = new Date();
     session.status = 'completed';
     
     await session.save();
+    await attendanceSessions.closeSource(session);
     res.json({ message: "Đã hoàn thành ca dạy!", session });
   } catch (error) {
     res.status(500).json({ error: error.message });

@@ -1,0 +1,11 @@
+{
+ "page": null,
+ "url": "http://127.0.0.1:3100/",
+ "root": null,
+ "kind": "software",
+ "category": "Cổng học tập và điểm danh",
+ "primary": "Đăng nhập",
+ "rounds": 3,
+ "start": "2026-11-25T17:30:04.940Z",
+ "by": "gate.mjs --start"
+}
